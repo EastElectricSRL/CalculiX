@@ -10,12 +10,16 @@ All changes below are in the CMake build with PaStiX 6.4.0 (`cmake/compat/pastix
 instead of `src/pastix.c` when `PASTIX=ON`). A build with the Makefiles uses `src/pastix.c`, which has neither the
 plugin hook nor the result check.
 
-## [1.0.1] - RELEASE-DATE
+## [1.0.1] - 2026-12-19
 
 Fixes the host side of ccx-cudss issue #1, reported by Martin Leskovjan: a wrong result without any warning on
 ill-conditioned models, with or without a solver plugin. Affects upstream CalculiX 2.24 built with CMake and
-PaStiX 6.4.0. Use it with ccx-cudss 1.0.1 (tag `v1.0.1`), which fixes the plugin side. The solver plugin interface is
-unchanged (version 1).
+PaStiX 6.4.0. Use it with ccx-cudss 1.0.1 (tag `v1.0.1`), which fixes the plugin side. Both must be updated: with
+ccx-cudss 1.0.1 on the 1.0.0 host, the canary deck `thin_plate` (below the plugin's size threshold, so solved by the
+host's PaStiX) still gave a tip deflection of 0.002 to 0.013 mm instead of 187.68 mm in five runs at the default
+thresholds, with exit code 0 and no warning. The solver plugin interface is unchanged (version 1).
+
+A version built on PaStiX 6.5.0 will follow shortly.
 
 ### Fixed
 - *Scope: Open (check, warning) and Gated (precision).* **Wrong result without a warning on ill-conditioned models
@@ -26,8 +30,9 @@ unchanged (version 1).
      the iteration limit, and the only test was a NaN in the first entry of the solution.
   3. Nothing compared the solution with the system.
   Effect: on the canary deck `thin_plate` of ccx-cudss (plate 1000 x 100 x 1 mm, 3960 equations, the plate of the
-  issue), the 1.0.0 host at its default settings gave a tip deflection of 0.0063 mm instead of 187.68 mm (CalculiX
-  2.24 with PaStiX in double precision), with exit code 0 and no message.
+  issue), the 1.0.0 host at its default settings gave a tip deflection of about 0.01 mm instead of 187.68 mm (CalculiX
+  2.24 with PaStiX in double precision), with exit code 0 and no message. The value changes from run to run (0.009 to
+  0.015 mm in four runs).
   Now every solve is checked (see Changed). A mixed precision solve that fails the check is redone in double
   precision. The default precision is unchanged (mixed, as upstream).
 - *Scope: Open.* **Plugin results are checked by the host** with the same rule, single solves and solves on a kept
@@ -74,10 +79,18 @@ unchanged (version 1).
 - Rows at noise level cannot be checked row by row (their number is reported).
 - An accepted solve is not an exact one: the error of the solution can be larger than the backward error by up to
   the condition number of the system.
+- Five decks of the CalculiX test suite can end with exit code 0, no warning and a result outside the suite
+  tolerance of CalculiX 2.24 with PaStiX in double precision: `circ10p`, `circ10dload`, `zerocoeff` (default mixed
+  precision, and with every system on the GPU), `sens_modalstress` (with a solver plugin loaded) and `segmentbeam2`
+  (occasionally, with more than one thread). Every linear solve in them passes the check (backward error below
+  1e-14); the check bounds the backward error, not the error of the result, so it does not detect these
+  differences. Plain CalculiX 2.24 shows differences of the same kind and size on these decks (for
+  `sens_modalstress`: PaStiX on one thread); with every system on the GPU the values differ but are not larger. See
+  "Known limitations" in `VALIDATION.md` of ccx-cudss.
 - Upstream early returns (one equation, zero right hand side) can leave a first factorization unfreed, as upstream.
 
 ### Validation
-- TEST-RESULTS: to be filled in from the suite run on the release commit; this run also decides whether the row-wise refinement (scope Gated) stays on by default
+- CalculiX test suite (643 decks), host 1.0.1 alone: 624 decks equal to the suite reference in the default mixed precision (629 equal to CalculiX 2.24 with PaStiX in double precision) and 626 with PASTIX_MIXED_PRECISION=0 (632); 0 crashes, 0 timeouts; 47 mixed precision solves failed the check and were redone in double precision; row-wise refinement (on by default) used in 8 decks; TO CHECK on 6 decks (7 in double precision), RESULT NOT VERIFIED on none. The suite was not run with the row-wise refinement switched off.
 - Canary decks of ccx-cudss (`tests/canary`) on the host branch `cudss` at the commit that will be tagged
   `cudss-host-v1.0.1`: all checked decks within tolerance, with PaStiX at the default settings and with ccx-cudss
   1.0.1 forced onto the GPU.

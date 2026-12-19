@@ -35,8 +35,12 @@ Fixed with **both** parts updated: host branch `cudss`, tag
 solve, its own and the plugin's, with the backward error (the larger of the
 global and the row-wise measure, threshold 1e-12), redoes a rejected mixed
 precision solve in double precision and warns when even double precision
-fails. Results of thin or badly conditioned models computed with the earlier
-versions should be checked again.
+fails. With only the plugin updated, the host's own solves stay unchecked:
+ccx-cudss 1.0.1 on the 1.0.0 host still gave a wrong `thin_plate` canary
+result at the default thresholds. Results of thin or badly conditioned
+models computed with the earlier versions should be checked again.
+
+A version built on PaStiX 6.5.0 will follow shortly.
 
 The check is only in the CMake build with PaStiX 6.4.0 (this file's build
 instructions). A build with the Makefiles uses `src/pastix.c`, which has
