@@ -1,0 +1,279 @@
+PaStiX 6.5.0: build the block CSC in parallel, take A^t from the sorted A
+
+WHAT IT CHANGES (bcsc/bcsc_zinit.c and CMakeLists.txt, nothing else)
+  1. bcsc_zinit_A: with one process and a constant dof, the loop that copies
+     the matrix into the block CSC runs in parallel (OpenMP).
+  2. bcsc_zsort: the columns are sorted in parallel (OpenMP).
+  3. General matrix factorized with LU: A^t is read from the already sorted A
+     by binary search, instead of filling and sorting a second copy with a
+     temporary row array. This needs a symmetric pattern and no duplicate
+     entries; both are checked, and if the check fails the original code runs.
+  4. CMakeLists.txt: libpastix is linked with OpenMP::OpenMP_C when CMake
+     finds OpenMP. Without OpenMP the same code runs on one thread.
+  PaStiX generates the s, d, c and z versions from bcsc_zinit.c, so all four
+  precisions are changed.
+
+WHY
+  In PaStiX 6.5.0 this step ("Time to initialize internal csc") runs on one
+  thread and is repeated for every factorization. Measured with CalculiX on
+  a static model with 806 880 equations and 63 million nonzeros, on an
+  aarch64 Linux machine (NVIDIA GB10) with 5 threads: 4.6 s before, 0.84 s
+  after. The factorization itself is not changed.
+
+RESULTS
+  CalculiX test suite, 643 decks, one thread, double precision real matrices
+  passed as general with a symmetric pattern: the .dat and .frd files are
+  byte-identical with and without the patch (date, time and compile-time
+  lines ignored).
+
+NOT TESTED
+  - Matrices with an unsymmetric pattern or with duplicate entries (A^t is
+    then meant to be built by the original code).
+  - Matrices distributed over MPI processes, and a variable number of dof per
+    node (the copy loop is then meant to be the original one).
+  - General matrices with LU in single precision or complex arithmetic.
+  - A build without OpenMP.
+
+HOW TO APPLY
+  In the top directory of the unpacked PaStiX 6.5.0 source, before CMake:
+    patch -p1 < pastix-6.5.0-bcsc-parallel-init.patch
+  A program that links a static libpastix must link OpenMP too. If it uses the
+  CMake package of PaStiX, it must call find_package(OpenMP) before
+  find_package(PASTIX). The CMake build of CalculiX already does so.
+
+LICENSE
+  PaStiX is Copyright 2004-2026 Bordeaux INP, CNRS (LaBRI UMR 5800), Inria,
+  Univ. Bordeaux, and is distributed under the GNU Lesser General Public
+  License, version 3. This patch is a modification of PaStiX and is
+  distributed under the same license. It is not part of PaStiX and is not
+  endorsed by its authors. If you pass on a patched PaStiX, keep its copyright
+  and license notices and state that the two files above were modified.
+
+  Modified by: east_electric <opensource@eastelectric.ro>, 2026-12-19
+  (EAST ELECTRIC SRL, https://github.com/EastElectricSRL)
+  Written with AI assistance (Claude, Anthropic).
+
+NO WARRANTY
+  This patch is distributed in the hope that it will be useful, but WITHOUT
+  ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+  FITNESS FOR A PARTICULAR PURPOSE.
+
+--- a/CMakeLists.txt	2026-12-07 15:23:34.094583000 +0000
++++ b/CMakeLists.txt	2026-12-19 11:55:38.967004875 +0000
+@@ -1012,6 +1012,12 @@
+ target_link_libraries( pastix PRIVATE pastix_kernels )
+ target_link_libraries( pastix PRIVATE Threads::Threads )
+ 
++# bcsc/bcsc_?init.c: the block CSC is built with OpenMP loops when OpenMP is available
++find_package( OpenMP COMPONENTS C )
++if ( OpenMP_C_FOUND )
++  target_link_libraries( pastix PRIVATE OpenMP::OpenMP_C )
++endif()
++
+ if(PASTIX_WITH_MPI)
+   target_link_libraries( pastix PUBLIC MPI::MPI_C )
+ endif()
+--- a/bcsc/bcsc_zinit.c	2026-12-07 15:23:34.096583100 +0000
++++ b/bcsc/bcsc_zinit.c	2026-12-19 11:55:38.968004868 +0000
+@@ -25,6 +25,9 @@
+ #include "blend/solver.h"
+ #include "bcsc/bcsc.h"
+ #include "bcsc_z.h"
++#if defined(_OPENMP)
++#include <omp.h>
++#endif
+ 
+ #ifndef DOXYGEN_SHOULD_SKIP_THIS
+ static inline pastix_complex64_t
+@@ -1074,6 +1077,56 @@
+     pastix_int_t        colidx, rowidx, pos;
+ 
+     baseval = spm->baseval;
++
++    /*
++     * Shared memory, constant dof: every column j of the spm is copied into the
++     * dof columns starting at jgpe of the bcsc and into no other column, so the
++     * columns can be filled in parallel. The values of column j start at
++     * (colptr[j] - baseval) * dof * dof.
++     */
++    if ( (spm->loc2glob == NULL) && (dof > 0) ) {
++        const pastix_complex64_t *values0 = values;
++        const pastix_int_t *colptr0 = spm->colptr;
++        const pastix_int_t *rowptr0 = spm->rowptr;
++        pastix_int_t        n       = spm->n;
++#pragma omp parallel for schedule(dynamic, 256) reduction(+:nbelt)
++        for ( j = 0; j < n; j++ ) {
++            pastix_int_t jgp_  = ord->permtab[j];
++            pastix_int_t jgpe_ = jgp_ * dof;
++            pastix_int_t icblk = bcsc->col2cblk[ jgpe_ ];
++            const SolverCblk         *cblk_;
++            pastix_int_t             *coltab_;
++            const pastix_complex64_t *val;
++            pastix_int_t kk;
++
++            if ( icblk < 0 ) {
++                continue;
++            }
++            cblk_   = solvmtx->cblktab + icblk;
++            coltab_ = bcsc->cscftab[cblk_->bcscnum].coltab;
++            val     = values0 + (colptr0[j] - baseval) * dof * dof;
++            for ( kk = colptr0[j] - baseval; kk < colptr0[j+1] - baseval; kk++ ) {
++                pastix_int_t igpe_ = ord->permtab[ rowptr0[kk] - baseval ] * dof;
++                pastix_int_t colidx_ = jgpe_ - cblk_->fcolnum;
++                pastix_int_t idj, idi;
++                for ( idj = 0; idj < dof; idj++, colidx_++ ) {
++                    pastix_int_t pos_ = coltab_[ colidx_ ];
++                    for ( idi = 0; idi < dof; idi++, pos_++, val++ ) {
++                        bcsc->rowtab[ pos_ ] = igpe_ + idi;
++                        Lvalues[ pos_ ]      = *val;
++                    }
++                    coltab_[ colidx_ ] += dof;
++                    nbelt += dof;
++                }
++            }
++        }
++        (void)k; (void)ig; (void)jg; (void)igp; (void)jgp; (void)igpe; (void)jgpe;
++        (void)itercblk; (void)idofi; (void)idofj; (void)dofi; (void)dofj;
++        (void)colidx; (void)rowidx; (void)pos; (void)cblk; (void)coltab;
++        (void)loc2glob; (void)colptr; (void)rowptr; (void)dofs;
++        return nbelt;
++    }
++
+     /*
+      * Initializes the values of the matrix A in the blocked csc format. This
+      * applies the permutation to the values array.
+@@ -1319,13 +1372,15 @@
+             pastix_int_t        *rowtab,
+             pastix_complex64_t  *valtab )
+ {
+-    bcsc_cblk_t *block;
+-    pastix_int_t block_num, col, len_col_block, block_nbr, col_nbr;
+-    void        *sortptr[2];
++    pastix_int_t block_num, block_nbr;
+ 
+     block_nbr = bcsc->cscfnbr;
+-    block     = bcsc->cscftab;
+-    for ( block_num = 0; block_num < block_nbr; block_num++, block++ ) {
++    /* The columns are sorted independently of each other: parallel loop. */
++#pragma omp parallel for schedule(dynamic, 16)
++    for ( block_num = 0; block_num < block_nbr; block_num++ ) {
++        const bcsc_cblk_t *block = bcsc->cscftab + block_num;
++        pastix_int_t col, len_col_block, col_nbr;
++        void        *sortptr[2];
+ 
+         col_nbr = block->colnbr;
+         for ( col = 0; col < col_nbr; col++ ) {
+@@ -1354,6 +1409,84 @@
+ /**
+  *******************************************************************************
+  *
++ * @ingroup bcsc_internal
++ *
++ * @brief Fills Uvalues with A^t from the sorted block csc of A when the pattern
++ * of A is symmetric (which the general LU path of PaStiX already assumes: the
++ * transposed row array is discarded and rowtab is used for both A and A^t).
++ *
++ * Column c of A^t holds, at the position of row r, the value A(c,r), i.e. the
++ * entry of row c in column r of A, found by binary search in the sorted
++ * column r. The columns are independent: parallel loop, no sort.
++ *
++ *******************************************************************************
++ *
++ * @return 0 on success; -1 if a column is not strictly increasing (duplicate)
++ *         or an entry (c,r) has no symmetric (r,c): the caller must then use
++ *         the general path. Uvalues is then partially written.
++ *
++ *******************************************************************************/
++static inline int
++bcsc_zinit_At_sympattern( const SolverMatrix  *solvmtx,
++                            const pastix_bcsc_t *bcsc,
++                            pastix_complex64_t *Uvalues )
++{
++    const pastix_complex64_t *Lvalues = (const pastix_complex64_t *)(bcsc->Lvalues);
++    const pastix_int_t *rowtab   = bcsc->rowtab;
++    const pastix_int_t *col2cblk = bcsc->col2cblk;
++    pastix_int_t        block_num, block_nbr = bcsc->cscfnbr;
++    int                 bad = 0;
++
++#pragma omp parallel for schedule(dynamic, 16) reduction(|:bad)
++    for ( block_num = 0; block_num < block_nbr; block_num++ ) {
++        const bcsc_cblk_t *block = bcsc->cscftab + block_num;
++        const SolverCblk  *cblk  = solvmtx->cblktab + block->cblknum;
++        pastix_int_t col, k;
++
++        for ( col = 0; (col < block->colnbr) && !bad; col++ ) {
++            pastix_int_t c  = cblk->fcolnum + col;
++            pastix_int_t fk = block->coltab[col];
++            pastix_int_t lk = block->coltab[col+1];
++
++            for ( k = fk; k < lk; k++ ) {
++                pastix_int_t r = rowtab[k];
++                pastix_int_t rcblknum, lo, hi;
++                const SolverCblk   *rcblk;
++                const pastix_int_t *rcoltab;
++
++                if ( (k > fk) && (r <= rowtab[k-1]) ) {
++                    bad = 1; break;
++                }
++                rcblknum = col2cblk[r];
++                if ( rcblknum < 0 ) {
++                    bad = 1; break;
++                }
++                rcblk   = solvmtx->cblktab + rcblknum;
++                rcoltab = bcsc->cscftab[ rcblk->bcscnum ].coltab;
++                lo = rcoltab[ r - rcblk->fcolnum ];
++                hi = rcoltab[ r - rcblk->fcolnum + 1 ] - 1;
++                while ( lo <= hi ) {
++                    pastix_int_t mid = lo + ((hi - lo) >> 1);
++                    if ( rowtab[mid] < c ) {
++                        lo = mid + 1;
++                    }
++                    else {
++                        hi = mid - 1;
++                    }
++                }
++                if ( (lo >= rcoltab[ r - rcblk->fcolnum + 1 ]) || (rowtab[lo] != c) ) {
++                    bad = 1; break;
++                }
++                Uvalues[k] = Lvalues[lo];
++            }
++        }
++    }
++    return bad ? -1 : 0;
++}
++
++/**
++ *******************************************************************************
++ *
+  * @brief Initializes a centralize pastix_complex64_t block csc.
+  *
+  *******************************************************************************
+@@ -1429,7 +1562,19 @@
+         /* If only the refinement is performed A^t is not required. */
+         if ( initAt ) {
+             pastix_int_t *trowtab, i;
++            int           rc = -1;
+             MALLOC_INTERN( bcsc->Uvalues, valuesize,  pastix_complex64_t );
++
++            /*
++             * Shared memory: build A^t from the sorted A (no scatter, no sort,
++             * no transposed row array) if the pattern is symmetric.
++             */
++            if ( bcsc->bcsc_comm == NULL ) {
++                rc = bcsc_zinit_At_sympattern( solvmtx, bcsc, bcsc->Uvalues );
++            }
++            if ( rc == 0 ) {
++                goto At_done;
++            }
+             MALLOC_INTERN( trowtab, valuesize, pastix_int_t );
+ 
+             for (i=0; i<valuesize; i++) {
+@@ -1449,6 +1594,8 @@
+             /* Sorts the transposed csc */
+             bcsc_zsort( bcsc, trowtab, bcsc->Uvalues );
+             memFree( trowtab );
++          At_done:
++            ;
+         }
+     }
+     /* In the case of SpmHermitian, conj is applied when used to save memory space */
