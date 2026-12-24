@@ -1,0 +1,601 @@
+From 8db164dd0d4c059a57aaa5d50098a9de0cb031ad Mon Sep 17 00:00:00 2001
+From: east_electric <opensource@eastelectric.ro>
+Date: Thu, 24 Dec 2026 12:51:33 +0200
+Subject: [PATCH] Return reallocated MPC fields from linstatic, arpack and
+ arpackcs
+
+linstatic.c, arpack.c and arpackcs.c received nodempc and coefmpc by value.
+They call remastructar, which calls cascade, and cascade can reallocate both
+fields. CalculiX.c then kept the old pointers: it used and freed memory
+that had already been freed ("free(): double free detected").
+
+This happens e.g. in a linear step after a nonlinear step with contact, if
+linear and nonlinear MPC's depend on each other.
+
+Both fields are now passed by address, as is done already for other fields
+in these routines, and the new pointers are returned directly after the call
+of remastructar. No formula is changed.
+
+Tests (both aborted before, after the .dat file was written; the defect
+shows in the exit status or with valgrind, not in the .dat file):
+- mpcrealloc1: linear static step, U1 is 0.01.
+- mpcrealloc2: frequency step.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/CalculiX.c           |   6 +-
+ src/CalculiX.h           |   6 +-
+ src/CalculiXstep.c       |   6 +-
+ src/arpack.c             |  11 +++-
+ src/arpackcs.c           |  11 +++-
+ src/linstatic.c          |  10 ++-
+ test/mpcrealloc1.dat.ref |  13 ++++
+ test/mpcrealloc1.inp     | 127 +++++++++++++++++++++++++++++++++++++++
+ test/mpcrealloc2.dat.ref |  47 +++++++++++++++
+ test/mpcrealloc2.inp     | 120 ++++++++++++++++++++++++++++++++++++
+ 10 files changed, 342 insertions(+), 15 deletions(-)
+ create mode 100644 test/mpcrealloc1.dat.ref
+ create mode 100644 test/mpcrealloc1.inp
+ create mode 100644 test/mpcrealloc2.dat.ref
+ create mode 100644 test/mpcrealloc2.inp
+
+diff --git a/src/CalculiX.c b/src/CalculiX.c
+index 29085b0..1b8abcb 100644
+--- a/src/CalculiX.c
++++ b/src/CalculiX.c
+@@ -1263,7 +1263,7 @@ int main(int argc,char *argv[])
+ 
+ 	  linstatic(co,&nk,&kon,&ipkon,&lakon,&ne,nodeboun,ndirboun,xboun,
+ 		    &nboun,
+-		    ipompc,nodempc,coefmpc,labmpc,&nmpc,nodeforc,ndirforc,xforc,
++		    ipompc,&nodempc,&coefmpc,labmpc,&nmpc,nodeforc,ndirforc,xforc,
+ 		    &nforc,nelemload,sideload,xload,&nload,
+ 		    nactdof,&icol,jq,&irow,neq,&nzl,&nmethod,ikmpc,
+ 		    ilmpc,ikboun,ilboun,elcon,nelcon,rhcon,nrhcon,
+@@ -1333,7 +1333,7 @@ int main(int argc,char *argv[])
+ 	mpcinfo[3]=maxlenmpc;
+ 	  
+ 	arpack(co,&nk,&kon,&ipkon,&lakon,&ne,nodeboun,ndirboun,xboun,&nboun,
+-	       ipompc,nodempc,coefmpc,labmpc,&nmpc,nodeforc,ndirforc,xforc,
++	       ipompc,&nodempc,&coefmpc,labmpc,&nmpc,nodeforc,ndirforc,xforc,
+ 	       &nforc,nelemload,sideload,xload,&nload,
+ 	       nactdof,icol,jq,&irow,neq,&nzl,&nmethod,ikmpc,
+ 	       ilmpc,ikboun,ilboun,elcon,nelcon,rhcon,nrhcon,
+@@ -1369,7 +1369,7 @@ int main(int argc,char *argv[])
+ 	  
+ 	arpackcs(co,&nk,&kon,&ipkon,&lakon,&ne,nodeboun,ndirboun,
+ 		 xboun,&nboun,
+-		 ipompc,nodempc,coefmpc,labmpc,&nmpc,nodeforc,ndirforc,xforc,
++		 ipompc,&nodempc,&coefmpc,labmpc,&nmpc,nodeforc,ndirforc,xforc,
+ 		 &nforc,nelemload,sideload,xload,&nload,
+ 		 nactdof,icol,jq,&irow,neq,&nzl,&nmethod,ikmpc,
+ 		 ilmpc,ikboun,ilboun,elcon,nelcon,rhcon,nrhcon,
+diff --git a/src/CalculiX.h b/src/CalculiX.h
+index b828199..0a86728 100644
+--- a/src/CalculiX.h
++++ b/src/CalculiX.h
+@@ -206,7 +206,7 @@ void FORTRAN(applympc_hfa,(ITG *nface,ITG *ielfa,ITG *is,ITG *ie,ITG *ifabou,
+ void arpack(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+ 	    ITG *ne,
+ 	    ITG *nodeboun,ITG *ndirboun,double *xboun,ITG *nboun,
+-	    ITG *ipompc,ITG *nodempc,double *coefmpc,char *labmpc,
++	    ITG *ipompc,ITG **nodempcp,double **coefmpcp,char *labmpc,
+ 	    ITG *nmpc,
+ 	    ITG *nodeforc,ITG *ndirforc,double *xforc,ITG *nforc,
+ 	    ITG *nelemload,char *sideload,double *xload,
+@@ -276,7 +276,7 @@ void arpackbu(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
+ void arpackcs(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+ 	      ITG *ne,
+ 	      ITG *nodeboun,ITG *ndirboun,double *xboun,ITG *nboun,
+-	      ITG *ipompc,ITG *nodempc,double *coefmpc,char *labmpc,
++	      ITG *ipompc,ITG **nodempcp,double **coefmpcp,char *labmpc,
+ 	      ITG *nmpc,
+ 	      ITG *nodeforc,ITG *ndirforc,double *xforc,ITG *nforc,
+ 	      ITG *nelemload,char *sideload,double *xload,
+@@ -2287,7 +2287,7 @@ void FORTRAN(keystart,(ITG *ifreeinp,ITG *ipoinp,ITG *inp,char *name,
+ void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+ 	       ITG *ne,
+ 	       ITG *nodeboun,ITG *ndirboun,double *xboun,ITG *nboun,
+-	       ITG *ipompc,ITG *nodempc,double *coefmpc,char *labmpc,
++	       ITG *ipompc,ITG **nodempcp,double **coefmpcp,char *labmpc,
+ 	       ITG *nmpc,
+ 	       ITG *nodeforc,ITG *ndirforc,double *xforc,ITG *nforc,
+ 	       ITG *nelemload,char *sideload,double *xload,
+diff --git a/src/CalculiXstep.c b/src/CalculiXstep.c
+index bde0f67..a27bdaf 100644
+--- a/src/CalculiXstep.c
++++ b/src/CalculiXstep.c
+@@ -1399,7 +1399,7 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
+ 
+ 	  linstatic(co,nk,&kon,&ipkon,&lakon,ne,nodeboun,ndirboun,xboun,
+ 		    nboun,
+-		    ipompc,nodempc,coefmpc,labmpc,&nmpc,nodeforc,ndirforc,xforc,
++		    ipompc,&nodempc,&coefmpc,labmpc,&nmpc,nodeforc,ndirforc,xforc,
+ 		    &nforc,nelemload,sideload,xload,nload,
+ 		    nactdof,&icol,jq,&irow,neq,&nzl,nmethod,ikmpc,
+ 		    ilmpc,ikboun,ilboun,elcon,nelcon,rhcon,nrhcon,
+@@ -1469,7 +1469,7 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
+ 	mpcinfo[3]=maxlenmpc;
+ 	  
+ 	arpack(co,nk,&kon,&ipkon,&lakon,ne,nodeboun,ndirboun,xboun,nboun,
+-	       ipompc,nodempc,coefmpc,labmpc,&nmpc,nodeforc,ndirforc,xforc,
++	       ipompc,&nodempc,&coefmpc,labmpc,&nmpc,nodeforc,ndirforc,xforc,
+ 	       &nforc,nelemload,sideload,xload,nload,
+ 	       nactdof,icol,jq,&irow,neq,&nzl,nmethod,ikmpc,
+ 	       ilmpc,ikboun,ilboun,elcon,nelcon,rhcon,nrhcon,
+@@ -1505,7 +1505,7 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
+ 	  
+ 	arpackcs(co,nk,&kon,&ipkon,&lakon,ne,nodeboun,ndirboun,
+ 		 xboun,nboun,
+-		 ipompc,nodempc,coefmpc,labmpc,&nmpc,nodeforc,ndirforc,xforc,
++		 ipompc,&nodempc,&coefmpc,labmpc,&nmpc,nodeforc,ndirforc,xforc,
+ 		 &nforc,nelemload,sideload,xload,nload,
+ 		 nactdof,icol,jq,&irow,neq,&nzl,nmethod,ikmpc,
+ 		 ilmpc,ikboun,ilboun,elcon,nelcon,rhcon,nrhcon,
+diff --git a/src/arpack.c b/src/arpack.c
+index 768ccb8..8acefb9 100644
+--- a/src/arpack.c
++++ b/src/arpack.c
+@@ -44,7 +44,7 @@
+ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
+ 	    ITG *ne, 
+ 	    ITG *nodeboun, ITG *ndirboun, double *xboun, ITG *nboun, 
+-	    ITG *ipompc, ITG *nodempc, double *coefmpc, char *labmpc, 
++	    ITG *ipompc, ITG **nodempcp, double **coefmpcp, char *labmpc, 
+ 	    ITG *nmpc, 
+ 	    ITG *nodeforc, ITG *ndirforc,double *xforc, ITG *nforc, 
+ 	    ITG *nelemload, char *sideload, double *xload,
+@@ -98,8 +98,10 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
+     iflagact=0,*islavsurfold=NULL,ialeatoric=0,kscale=1,network=0,
+     *iponoeln=NULL,*inoeln=NULL,nrhs=1,igreen=0,node,idir,mscalmethod=0,
+     *jqw=NULL,*iroww=NULL,nzsw,*iponoel=NULL,
+-    *islavquadel=NULL,*irowt=NULL,*jqt=NULL,mortartrafoflag=0;
++    *islavquadel=NULL,*irowt=NULL,*jqt=NULL,*nodempc=NULL,
++    mortartrafoflag=0;
+ 
++  double *coefmpc=NULL;
+   double *stn=NULL,*v=NULL,*resid=NULL,*z=NULL,*workd=NULL,dtset,
+     *workl=NULL,*d=NULL,sigma=1,*temp_array=NULL,*pslavsurfold=NULL,
+     *een=NULL,sum,cam[5],*f=NULL,*fn=NULL,qa[4],*fext=NULL,
+@@ -129,6 +131,7 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
+ 
+   irow=*irowp;ener=*enerp;xstate=*xstatep;ipkon=*ipkonp;lakon=*lakonp;
+   kon=*konp;ielmat=*ielmatp;ielorien=*ielorienp;
++  nodempc=*nodempcp;coefmpc=*coefmpcp;
+ 
+   islavsurf=*islavsurfp;pslavsurf=*pslavsurfp;clearini=*clearinip;
+ 
+@@ -361,6 +364,10 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
+ 		   kon,ipkon,lakon,ne,nactdof,icol,jq,&irow,isolver,
+ 		   neq,nzs,nmethod,ithermal,iperturb,mass,mi,ics,cs,
+ 		   mcs,mortar,typeboun,&iit,&network,iexpl,ielmat,matname);
++
++      /* nodempc and coefmpc may have been reallocated in cascade.c */
++
++      *nodempcp=nodempc;*coefmpcp=coefmpc;
+     }
+   }
+ 
+diff --git a/src/arpackcs.c b/src/arpackcs.c
+index 2653c04..f0f7c4a 100644
+--- a/src/arpackcs.c
++++ b/src/arpackcs.c
+@@ -44,7 +44,7 @@
+ void arpackcs(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
+ 	      ITG *ne, 
+ 	      ITG *nodeboun, ITG *ndirboun, double *xboun, ITG *nboun, 
+-	      ITG *ipompc, ITG *nodempc, double *coefmpc, char *labmpc,
++	      ITG *ipompc, ITG **nodempcp, double **coefmpcp, char *labmpc,
+ 	      ITG *nmpc, 
+ 	      ITG *nodeforc, ITG *ndirforc,double *xforc, ITG *nforc, 
+ 	      ITG *nelemload, char *sideload, double *xload,
+@@ -103,9 +103,11 @@ void arpackcs(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
+     maxprevcontel,*nmc=NULL,icutb=0,ialeatoric=0,
+     *iponoeln=NULL,*inoeln=NULL,network=0,ioffr,nrhs=1,*iponoel=NULL,
+     ioffrl,igreen=0,mscalmethod=0,kref,*jqw=NULL,*iroww=NULL,nzsw,
+-    *islavquadel=NULL,*irowt=NULL,*jqt=NULL,mortartrafoflag=0,
++    *islavquadel=NULL,*irowt=NULL,*jqt=NULL,*nodempc=NULL,
++    mortartrafoflag=0,
+     inoelsize,*inoel=NULL,nramp=-1;
+ 
++  double *coefmpc=NULL;
+   double *stn=NULL,*v=NULL,*resid=NULL,*z=NULL,*workd=NULL,*vr=NULL,
+     *workl=NULL,*d=NULL,sigma,*temp_array=NULL,*vini=NULL,dtset,
+     *een=NULL,cam[5],*f=NULL,*fn=NULL,qa[4],*fext=NULL,*emn=NULL,
+@@ -143,6 +145,7 @@ void arpackcs(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
+   
+   irow=*irowp;xstate=*xstatep;ipkon=*ipkonp;lakon=*lakonp;
+   kon=*konp;ielmat=*ielmatp;ielorien=*ielorienp;
++  nodempc=*nodempcp;coefmpc=*coefmpcp;
+ 
+   islavsurf=*islavsurfp;pslavsurf=*pslavsurfp;clearini=*clearinip;
+ 
+@@ -375,6 +378,10 @@ void arpackcs(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
+ 		   kon,ipkon,lakon,ne,nactdof,icol,jq,&irow,isolver,
+ 		   neq,nzs,nmethod,ithermal,iperturb,&mass,mi,ics,cs,
+ 		   mcs,mortar,typeboun,&iit,&network,iexpl,ielmat,matname);
++
++      /* nodempc and coefmpc may have been reallocated in cascade.c */
++
++      *nodempcp=nodempc;*coefmpcp=coefmpc;
+     }
+   }
+   
+diff --git a/src/linstatic.c b/src/linstatic.c
+index 7b246fd..5e80794 100644
+--- a/src/linstatic.c
++++ b/src/linstatic.c
+@@ -39,7 +39,7 @@
+ void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+ 	       ITG *ne,
+ 	       ITG *nodeboun,ITG *ndirboun,double *xboun,ITG *nboun,
+-	       ITG *ipompc,ITG *nodempc,double *coefmpc,char *labmpc,
++	       ITG *ipompc,ITG **nodempcp,double **coefmpcp,char *labmpc,
+ 	       ITG *nmpc,
+ 	       ITG *nodeforc,ITG *ndirforc,double *xforc,ITG *nforc,
+ 	       ITG *nelemload,char *sideload,double *xload,
+@@ -91,9 +91,10 @@ void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+     icutb=0,*kon=NULL,*ipkon=NULL,*ielmat=NULL,ialeatoric=0,kscale=1,
+     *iponoeln=NULL,*inoeln=NULL,*iponoel=NULL,inoelsize,nramp=-1,
+     *ielorien=NULL,network=0,nrhs=1,iperturbsav,mscalmethod=0,*jqw=NULL,
+-    *iroww=NULL,nzsw,*islavquadel=NULL,*irowt=NULL,*jqt=NULL,
++    *iroww=NULL,nzsw,*islavquadel=NULL,*irowt=NULL,*jqt=NULL,*nodempc=NULL,
+     mortartrafoflag=0,nmethodold=*nmethod;
+ 
++  double *coefmpc=NULL;
+   double *stn=NULL,*v=NULL,*een=NULL,cam[5],*xstiff=NULL,*stiini=NULL,*tper,
+     *f=NULL,*fn=NULL,qa[4],*fext=NULL,*epn=NULL,*xstateini=NULL,
+     *vini=NULL,*stx=NULL,*enern=NULL,*xbounact=NULL,*xforcact=NULL,
+@@ -121,6 +122,7 @@ void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+ 
+   irow=*irowp;ener=*enerp;xstate=*xstatep;ipkon=*ipkonp;lakon=*lakonp;
+   kon=*konp;ielmat=*ielmatp;ielorien=*ielorienp;icol=*icolp;
++  nodempc=*nodempcp;coefmpc=*coefmpcp;
+ 
+   /* determining whether a node belongs to at least one element
+      (needed in resultsforc.c) */
+@@ -296,6 +298,10 @@ void linstatic(double *co,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+ 		   kon,ipkon,lakon,ne,nactdof,icol,jq,&irow,isolver,
+ 		   neq,nzs,nmethod,ithermal,iperturb,mass,mi,ics,cs,
+ 		   mcs,mortar,typeboun,&iit,&network,iexpl,ielmat,matname);
++
++      /* nodempc and coefmpc may have been reallocated in cascade.c */
++
++      *nodempcp=nodempc;*coefmpcp=coefmpc;
+     }
+ 
+     /* field for initial values of state variables (needed for contact */
+diff --git a/test/mpcrealloc1.dat.ref b/test/mpcrealloc1.dat.ref
+new file mode 100644
+index 0000000..02b1d37
+--- /dev/null
++++ b/test/mpcrealloc1.dat.ref
+@@ -0,0 +1,13 @@
++
++                        S T E P       2
++
++
++                                INCREMENT     1
++
++
++ displacements (vx,vy,vz) for set END and time  0.2000000E+01
++
++        12  1.000000E-02 -3.153151E-16  2.302525E-15
++        13  1.000000E-02 -2.920171E-16 -1.704733E-15
++        16  1.000000E-02 -2.158978E-16  2.303162E-15
++        17  1.000000E-02 -1.919325E-16 -1.706999E-15
+diff --git a/test/mpcrealloc1.inp b/test/mpcrealloc1.inp
+new file mode 100644
+index 0000000..c1c03a0
+--- /dev/null
++++ b/test/mpcrealloc1.inp
+@@ -0,0 +1,127 @@
++**
++**   Structure: two blocks, connected by equations; rigid body.
++**   Test objective: the MPC fields are reallocated in a linear step
++**                   after a nonlinear step with contact.
++**
++*NODE, NSET=NALL
++1, 0.0, -20.0, 0.0
++2, 40.0, -20.0, 0.0
++3, 40.0, 20.0, 0.0
++4, 0.0, 20.0, 0.0
++5, 0.0, -20.0, 1.0
++6, 40.0, -20.0, 1.0
++7, 40.0, 20.0, 1.0
++8, 0.0, 20.0, 1.0
++11, 40.0, -20.0, 0.0
++12, 60.0, -20.0, 0.0
++13, 60.0, 20.0, 0.0
++14, 40.0, 20.0, 0.0
++15, 40.0, -20.0, 1.0
++16, 60.0, -20.0, 1.0
++17, 60.0, 20.0, 1.0
++18, 40.0, 20.0, 1.0
++101, 0.0, 60.0, 0.0
++102, 10.0, 60.0, 0.0
++103, 10.0, 70.0, 0.0
++104, 0.0, 70.0, 0.0
++105, 0.0, 60.0, 1.0
++106, 10.0, 60.0, 1.0
++107, 10.0, 70.0, 1.0
++108, 0.0, 70.0, 1.0
++201, 0.0, 71.0, 0.0
++202, 10.0, 71.0, 0.0
++203, 10.0, 81.0, 0.0
++204, 0.0, 81.0, 0.0
++205, 0.0, 71.0, 1.0
++206, 10.0, 71.0, 1.0
++207, 10.0, 81.0, 1.0
++208, 0.0, 81.0, 1.0
++90, 40., 0., 0.
++91, 40., 0., 0.
++*ELEMENT, TYPE=C3D8, ELSET=E
++1, 1, 2, 3, 4, 5, 6, 7, 8
++2, 11, 12, 13, 14, 15, 16, 17, 18
++3, 101, 102, 103, 104, 105, 106, 107, 108
++4, 201, 202, 203, 204, 205, 206, 207, 208
++*NSET, NSET=FIX
++1, 4, 5, 8
++*NSET, NSET=RB
++2, 3, 6, 7
++*NSET, NSET=END
++12, 13, 16, 17
++*NSET, NSET=FAR, GENERATE
++101, 108
++201, 208
++*MATERIAL, NAME=M
++*ELASTIC
++1000., 0.
++*DENSITY
++1.E-3
++*SOLID SECTION, ELSET=E, MATERIAL=M
++*RIGID BODY, NSET=RB, REF NODE=90, ROT NODE=91
++*EQUATION
++2
++11, 1, 1., 2, 1, -1.
++*EQUATION
++2
++11, 2, 1., 2, 2, -1.
++*EQUATION
++2
++11, 3, 1., 2, 3, -1.
++*EQUATION
++2
++14, 1, 1., 3, 1, -1.
++*EQUATION
++2
++14, 2, 1., 3, 2, -1.
++*EQUATION
++2
++14, 3, 1., 3, 3, -1.
++*EQUATION
++2
++15, 1, 1., 6, 1, -1.
++*EQUATION
++2
++15, 2, 1., 6, 2, -1.
++*EQUATION
++2
++15, 3, 1., 6, 3, -1.
++*EQUATION
++2
++18, 1, 1., 7, 1, -1.
++*EQUATION
++2
++18, 2, 1., 7, 2, -1.
++*EQUATION
++2
++18, 3, 1., 7, 3, -1.
++*SURFACE, NAME=CM
++3, S5
++*SURFACE, NAME=CS
++4, S3
++*SURFACE INTERACTION, NAME=I
++*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR
++1.E5, 0.
++*CONTACT PAIR, INTERACTION=I, TYPE=SURFACE TO SURFACE
++CS, CM
++*BOUNDARY
++FIX, 1, 3
++FAR, 1, 3
++90, 2, 3
++91, 1, 3
++*STEP, NLGEOM
++*STATIC
++*BOUNDARY
++90, 1, 1, 0.04
++*END STEP
++** step 2: the free end of block 2 is pulled with 4 x 5 = 20, node 90 held:
++** U1 = 20*20/(1000*40) = 0.01 at the free end
++*STEP, PERTURBATION
++*STATIC
++*BOUNDARY
++90, 1, 1
++*CLOAD
++END, 1, 5.
++*NODE PRINT, NSET=END
++U
++*END STEP
+diff --git a/test/mpcrealloc2.dat.ref b/test/mpcrealloc2.dat.ref
+new file mode 100644
+index 0000000..e0c610b
+--- /dev/null
++++ b/test/mpcrealloc2.dat.ref
+@@ -0,0 +1,47 @@
++
++                        S T E P       2
++
++
++     E I G E N V A L U E   O U T P U T
++
++ MODE NO    EIGENVALUE                       FREQUENCY   
++                                     REAL PART            IMAGINARY PART
++                           (RAD/TIME)      (CYCLES/TIME     (RAD/TIME)
++
++      1   0.9405714E+03   0.3066874E+02   0.4881081E+01   0.0000000E+00
++      2   0.9475777E+03   0.3078275E+02   0.4899227E+01   0.0000000E+00
++      3   0.2539216E+04   0.5039064E+02   0.8019919E+01   0.0000000E+00
++      4   0.7500000E+04   0.8660254E+02   0.1378322E+02   0.0000000E+00
++
++     P A R T I C I P A T I O N   F A C T O R S
++
++MODE NO.   X-COMPONENT     Y-COMPONENT     Z-COMPONENT     X-ROTATION      Y-ROTATION      Z-ROTATION
++
++      1  -0.2003606E-15  -0.8965241E-15   0.5162771E+00  -0.4175943E-09  -0.3097985E+02  -0.6235164E-13
++      2  -0.7962381E-15   0.4241399E-15  -0.3615333E-10  -0.5963321E+01   0.2169426E-08   0.2620126E-13
++      3  -0.1285083E-13   0.4838635E+00   0.1106857E-14  -0.2419317E+00  -0.7285170E-13   0.3111484E+02
++      4  -0.5163978E+00  -0.2423400E-13  -0.1833142E-15   0.2217796E-13  -0.2581989E+00  -0.1130866E-11
++
++     E F F E C T I V E   M O D A L   M A S S
++
++MODE NO.   X-COMPONENT     Y-COMPONENT     Z-COMPONENT     X-ROTATION      Y-ROTATION      Z-ROTATION
++
++      1   0.4014435E-31   0.8037554E-30   0.2665420E+00   0.1743850E-18   0.9597509E+03   0.3887727E-26
++      2   0.6339951E-30   0.1798946E-30   0.1307063E-20   0.3556120E+02   0.4706407E-17   0.6865062E-27
++      3   0.1651439E-27   0.2341239E+00   0.1225132E-29   0.5853096E-01   0.5307371E-26   0.9681336E+03
++      4   0.2666667E+00   0.5872867E-27   0.3360410E-31   0.4918619E-27   0.6666667E-01   0.1278858E-23
++TOTAL     0.2666667E+00   0.2341239E+00   0.2665420E+00   0.3561973E+02   0.9598176E+03   0.9681336E+03
++
++     T O T A L   E F F E C T I V E   M A S S
++
++           X-COMPONENT     Y-COMPONENT     Z-COMPONENT     X-ROTATION      Y-ROTATION      Z-ROTATION
++
++          0.2666667E+00   0.2666667E+00   0.2666667E+00   0.3564444E+02   0.9600889E+03   0.9955556E+03
++
++
++     F R A C T I O N   O F   T O T A L S
++
++           X-COMPONENT     Y-COMPONENT     Z-COMPONENT     X-ROTATION      Y-ROTATION      Z-ROTATION
++
++          0.1000000E+01   0.8779645E+00   0.9995325E+00   0.9993066E+00   0.9997174E+00   0.9724556E+00
++
+diff --git a/test/mpcrealloc2.inp b/test/mpcrealloc2.inp
+new file mode 100644
+index 0000000..f043625
+--- /dev/null
++++ b/test/mpcrealloc2.inp
+@@ -0,0 +1,120 @@
++**
++**   Structure: two blocks, connected by equations; rigid body.
++**   Test objective: the MPC fields are reallocated in a linear step
++**                   after a nonlinear step with contact.
++**
++*NODE, NSET=NALL
++1, 0.0, -20.0, 0.0
++2, 40.0, -20.0, 0.0
++3, 40.0, 20.0, 0.0
++4, 0.0, 20.0, 0.0
++5, 0.0, -20.0, 1.0
++6, 40.0, -20.0, 1.0
++7, 40.0, 20.0, 1.0
++8, 0.0, 20.0, 1.0
++11, 40.0, -20.0, 0.0
++12, 60.0, -20.0, 0.0
++13, 60.0, 20.0, 0.0
++14, 40.0, 20.0, 0.0
++15, 40.0, -20.0, 1.0
++16, 60.0, -20.0, 1.0
++17, 60.0, 20.0, 1.0
++18, 40.0, 20.0, 1.0
++101, 0.0, 60.0, 0.0
++102, 10.0, 60.0, 0.0
++103, 10.0, 70.0, 0.0
++104, 0.0, 70.0, 0.0
++105, 0.0, 60.0, 1.0
++106, 10.0, 60.0, 1.0
++107, 10.0, 70.0, 1.0
++108, 0.0, 70.0, 1.0
++201, 0.0, 71.0, 0.0
++202, 10.0, 71.0, 0.0
++203, 10.0, 81.0, 0.0
++204, 0.0, 81.0, 0.0
++205, 0.0, 71.0, 1.0
++206, 10.0, 71.0, 1.0
++207, 10.0, 81.0, 1.0
++208, 0.0, 81.0, 1.0
++90, 40., 0., 0.
++91, 40., 0., 0.
++*ELEMENT, TYPE=C3D8, ELSET=E
++1, 1, 2, 3, 4, 5, 6, 7, 8
++2, 11, 12, 13, 14, 15, 16, 17, 18
++3, 101, 102, 103, 104, 105, 106, 107, 108
++4, 201, 202, 203, 204, 205, 206, 207, 208
++*NSET, NSET=FIX
++1, 4, 5, 8
++*NSET, NSET=RB
++2, 3, 6, 7
++*NSET, NSET=END
++12, 13, 16, 17
++*NSET, NSET=FAR, GENERATE
++101, 108
++201, 208
++*MATERIAL, NAME=M
++*ELASTIC
++1000., 0.
++*DENSITY
++1.E-3
++*SOLID SECTION, ELSET=E, MATERIAL=M
++*RIGID BODY, NSET=RB, REF NODE=90, ROT NODE=91
++*EQUATION
++2
++11, 1, 1., 2, 1, -1.
++*EQUATION
++2
++11, 2, 1., 2, 2, -1.
++*EQUATION
++2
++11, 3, 1., 2, 3, -1.
++*EQUATION
++2
++14, 1, 1., 3, 1, -1.
++*EQUATION
++2
++14, 2, 1., 3, 2, -1.
++*EQUATION
++2
++14, 3, 1., 3, 3, -1.
++*EQUATION
++2
++15, 1, 1., 6, 1, -1.
++*EQUATION
++2
++15, 2, 1., 6, 2, -1.
++*EQUATION
++2
++15, 3, 1., 6, 3, -1.
++*EQUATION
++2
++18, 1, 1., 7, 1, -1.
++*EQUATION
++2
++18, 2, 1., 7, 2, -1.
++*EQUATION
++2
++18, 3, 1., 7, 3, -1.
++*SURFACE, NAME=CM
++3, S5
++*SURFACE, NAME=CS
++4, S3
++*SURFACE INTERACTION, NAME=I
++*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR
++1.E5, 0.
++*CONTACT PAIR, INTERACTION=I, TYPE=SURFACE TO SURFACE
++CS, CM
++*BOUNDARY
++FIX, 1, 3
++FAR, 1, 3
++90, 2, 3
++91, 1, 3
++*STEP, NLGEOM
++*STATIC
++*BOUNDARY
++90, 1, 1, 0.04
++*END STEP
++*STEP, PERTURBATION
++*FREQUENCY
++4
++*END STEP
+-- 
+2.54.0.windows.1
+

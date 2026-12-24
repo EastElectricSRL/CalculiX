@@ -1,0 +1,194 @@
+From: east_electric <opensource@eastelectric.ro>
+Subject: [PATCH] Default stick slope for *FRICTION in penalty contact (#359)
+
+frictions.f sets the default stick slope only if the contact type is
+already known, but *FRICTION is read before *CONTACT PAIR. The slope
+stayed 0 and the contact had no friction, without a message.
+
+The default of the manual (first elastic constant of the first material
+divided by 2) is now set in contactpairs.f, with a warning.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+
+diff --git a/src/contactpairs.f b/src/contactpairs.f
+index d3cea15..cabe8ca 100644
+--- a/src/contactpairs.f
++++ b/src/contactpairs.f
+@@ -205,6 +205,31 @@
+             endif
+          endif
+       endif
++!
++!     default stick slope for penalty contact with friction; this
++!     cannot be done while reading *FRICTION, since at that moment the
++!     contact type (mortar) is not known yet
++!
++      if((ncmat_.ge.7).and.((mortar.eq.0).or.(mortar.eq.1))) then
++         if((elcon(6,1,i).gt.0.d0).and.(elcon(7,1,i).le.0.d0)) then
++            elcon(7,1,i)=elcon(1,1,1)/2.d0
++            write(*,*) '*WARNING reading *CONTACT PAIR: no stick slope'
++            write(*,*) '         was given on the *FRICTION card of'
++            write(*,*) '         surface interaction ',
++     &                 material(1:index(material,' ')-1)
++            write(*,*)
++     &       '         the following default will be used:',
++     &                  elcon(7,1,i)
++            write(*,*)
++     &       '         the user is advised to analyze the results'
++            write(*,*)
++     &       '         carefully and, if possible, to come up with'
++            write(*,*)
++     &       '         an experimentally based stick slope'
++            call inputwarning(inpc,ipoinpc,iline,
++     &"*CONTACT PAIR%")
++         endif
++      endif
+ !
+       tieset(1,ntie)(81:81)='C'
+ !
+diff --git a/test/friction4.dat.ref b/test/friction4.dat.ref
+new file mode 100644
+index 0000000..cadee96
+--- /dev/null
++++ b/test/friction4.dat.ref
+@@ -0,0 +1,51 @@
++
++                        S T E P       1
++
++
++                                INCREMENT     1
++
++
++ total force (fx,fy,fz) for set NBASE and time  0.1000000E+01
++
++        0.000000E+00  0.000000E+00  1.000000E+02
++
++                        S T E P       2
++
++
++                                INCREMENT     1
++
++
++ total force (fx,fy,fz) for set NBASE and time  0.2000000E+01
++
++       -1.050000E+01  0.000000E+00  1.000000E+02
++
++                        S T E P       3
++
++
++                                INCREMENT     1
++
++
++ total force (fx,fy,fz) for set NBASE and time  0.2250000E+01
++
++       -2.000000E+01  0.000000E+00  1.000000E+02
++
++                                INCREMENT     2
++
++
++ total force (fx,fy,fz) for set NBASE and time  0.2500000E+01
++
++       -2.000000E+01  0.000000E+00  1.000000E+02
++
++                                INCREMENT     3
++
++
++ total force (fx,fy,fz) for set NBASE and time  0.2875000E+01
++
++       -2.000000E+01  0.000000E+00  1.000000E+02
++
++                                INCREMENT     4
++
++
++ total force (fx,fy,fz) for set NBASE and time  0.3000000E+01
++
++       -2.000000E+01  0.000000E+00  1.000000E+02
+diff --git a/test/friction4.inp b/test/friction4.inp
+new file mode 100644
+index 0000000..8b18354
+--- /dev/null
++++ b/test/friction4.inp
+@@ -0,0 +1,82 @@
++**
++**   Structure: block sliding on a fixed block.
++**   Test objective: *FRICTION without stick slope: default value.
++**                   mu=0.2, N=100, contact area 1: tangential force
++**                   10.5 in step 2 (stick) and 20 in step 3 (slip)
++**
++** base block (nodes 1-8, fixed) and sliding block (nodes 11-18), contact at z=0
++*NODE, NSET=NALL
++1, -0.5, -0.5, -0.2
++2, 1.5, -0.5, -0.2
++3, 1.5, 1.5, -0.2
++4, -0.5, 1.5, -0.2
++5, -0.5, -0.5, 0.
++6, 1.5, -0.5, 0.
++7, 1.5, 1.5, 0.
++8, -0.5, 1.5, 0.
++11, 0., 0., 0.
++12, 1., 0., 0.
++13, 1., 1., 0.
++14, 0., 1., 0.
++15, 0., 0., 0.2
++16, 1., 0., 0.2
++17, 1., 1., 0.2
++18, 0., 1., 0.2
++*ELEMENT, TYPE=C3D8, ELSET=EBASE
++1, 1, 2, 3, 4, 5, 6, 7, 8
++*ELEMENT, TYPE=C3D8, ELSET=EBLOCK
++2, 11, 12, 13, 14, 15, 16, 17, 18
++*NSET, NSET=NBASE, GENERATE
++1, 8
++*NSET, NSET=NBLOCK, GENERATE
++11, 18
++*NSET, NSET=NSLAVE, GENERATE
++11, 14
++*NSET, NSET=NTOP, GENERATE
++15, 18
++*SURFACE, NAME=MASTER, TYPE=ELEMENT
++1, S2
++*SURFACE, NAME=SLAVE, TYPE=ELEMENT
++2, S1
++*MATERIAL, NAME=STEEL
++*ELASTIC
++210000., 0.3
++*SOLID SECTION, ELSET=EBASE, MATERIAL=STEEL
++*SOLID SECTION, ELSET=EBLOCK, MATERIAL=STEEL
++*SURFACE INTERACTION, NAME=SI
++*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR
++1.E6, 0.01
++*FRICTION
++0.2
++*CONTACT PAIR, INTERACTION=SI, TYPE=SURFACE TO SURFACE
++SLAVE, MASTER
++*BOUNDARY
++NBASE, 1, 3
++NBLOCK, 1, 2
++** step 1: press
++*STEP, INC=100
++*STATIC
++1., 1.
++*CLOAD
++NTOP, 3, -25.
++*NODE PRINT, NSET=NBASE, TOTALS=ONLY
++RF
++*END STEP
++** step 2: slip 1.e-4 (stick)
++*STEP, INC=100
++*STATIC
++1., 1.
++*BOUNDARY
++NBLOCK, 1, 1, 1.E-4
++*NODE PRINT, NSET=NBASE, TOTALS=ONLY
++RF
++*END STEP
++** step 3: slip 1.e-3 (sliding)
++*STEP, INC=100
++*STATIC
++0.25, 1.
++*BOUNDARY
++NBLOCK, 1, 1, 1.E-3
++*NODE PRINT, NSET=NBASE, TOTALS=ONLY
++RF
++*END STEP

@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: east_electric <opensource@eastelectric.ro>
+Date: Wed, 23 Dec 2026 03:50:42 +0200
+Subject: [PATCH] PaStiX: read the upper triangle of a merged unsymmetric
+ matrix at the right offset
+
+If the number of equations is the same as in the previous call,
+pastix_csc_conversion merges the old and the new sparsity pattern. The
+upper triangle of the merged matrix starts at nzsTotal. It was read at
+nzs3 if nzs and nzs3 differ, so PaStiX got a wrong matrix, with values
+that can come from outside the array.
+
+This happens in *UNCOUPLED TEMPERATURE-DISPLACEMENT steps with an
+unsymmetric matrix (contact friction, contact damping with a tangent
+fraction, generic network elements, or any network elements with
+*STEP, THERMAL NETWORK).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ cmake/compat/pastix/v6.4.0/pastix.c | 3 ++-
+ src/pastix.c                        | 3 ++-
+ 2 files changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/cmake/compat/pastix/v6.4.0/pastix.c b/cmake/compat/pastix/v6.4.0/pastix.c
+index a632b2f..47e82cf 100644
+--- a/cmake/compat/pastix/v6.4.0/pastix.c
++++ b/cmake/compat/pastix/v6.4.0/pastix.c
+@@ -665,12 +665,13 @@ double *sigma,ITG *icol, ITG *irow,
+         }
+     	
+         // copy the upper triangular values to the right position in the CSC
++        // (starting at nzsTotal in the merged matrix, at nzs3 otherwise)
+         #pragma omp parallel for private(j) shared(aupastix)
+         for(i=0;i<*neq;i++) {
+             ITG k = jqTotal[i] - 1;
+     
+             for(j=0;j<icol[i];j++) {
+-                aupastix[irowPrediction[k] + icolpastix[irow[k]-1] - 1] = au[k+(*symmetryflag == 0 ? 0 : (*nzs == *nzs3 ? nzsTotal : *nzs3))] - (merged != 0 ? 0 : (*sigma == 0.0 ? 0.0 : (*sigma *aub[k+(*symmetryflag == 0 ? 0 : (*nzs == *nzs3 ? nzsTotal : *nzs3))])));
++                aupastix[irowPrediction[k] + icolpastix[irow[k]-1] - 1] = au[k+(*symmetryflag == 0 ? 0 : (merged ? nzsTotal : *nzs3))] - (merged != 0 ? 0 : (*sigma == 0.0 ? 0.0 : (*sigma *aub[k+(*symmetryflag == 0 ? 0 : (merged ? nzsTotal : *nzs3))])));
+         	    k++;
+         	}
+         }
+diff --git a/src/pastix.c b/src/pastix.c
+index 6ae0f37..80804ea 100644
+--- a/src/pastix.c
++++ b/src/pastix.c
+@@ -576,11 +576,12 @@ double *sigma,ITG *icol, ITG *irow,
+ 		}
+ 		
+ 		// copy the upper triangular values to the right position in the CSC
++		// (starting at nzsTotal in the merged matrix, at nzs3 otherwise)
+ 		#pragma omp parallel for private(j) shared(aupastix)
+ 		for(i=0;i<*neq;i++){
+ 			ITG k = jqTotal[i] - 1;
+ 			for(j=0;j<icol[i];j++){
+-    			aupastix[irowPrediction[k] + icolpastix[irow[k]-1] - 1] = au[k+(*symmetryflag == 0 ? 0 : (*nzs == *nzs3 ? nzsTotal : *nzs3))] - (merged != 0 ? 0 : (*sigma == 0.0 ? 0.0 : (*sigma *aub[k+(*symmetryflag == 0 ? 0 : (*nzs == *nzs3 ? nzsTotal : *nzs3))])));
++    			aupastix[irowPrediction[k] + icolpastix[irow[k]-1] - 1] = au[k+(*symmetryflag == 0 ? 0 : (merged ? nzsTotal : *nzs3))] - (merged != 0 ? 0 : (*sigma == 0.0 ? 0.0 : (*sigma *aub[k+(*symmetryflag == 0 ? 0 : (merged ? nzsTotal : *nzs3))])));
+ 				k++;
+ 			}
+ 		}

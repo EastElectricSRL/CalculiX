@@ -1,0 +1,436 @@
+From c7721607149b3321413eb5fc9c2edeb0d7e09741 Mon Sep 17 00:00:00 2001
+From: east_electric <opensource@eastelectric.ro>
+Date: Wed, 23 Dec 2026 01:09:47 +0200
+Subject: [PATCH] Accept blanks in the job name and its path
+
+Fortran receives the job name as a blank padded character*132
+variable. 18 routines looked for its end with the first blank instead
+of the last nonblank character. For
+
+  ccx -i "/work/my model/job"
+
+the .dat, .sta and .cvg files were written to /work/my.*, an existing
+/work/my.frd was deleted, and the .cel, .vwf, .sen, .equ, .net,
+_force and _Warn*.nam files were looked for or written there, too. The
+C side ends the name with '\0' and is right, except for
+getglobalresults.c, which cut jobname.urf.frd after *REFINE MESH
+(file names from the input deck are still cut at the first blank).
+
+The length is now determined with len_trim. Names without blanks give
+the same length as before.
+
+The variable for the name of the .cel file had only 33 characters, so
+a job name of more than 29 characters was cut or the file could not be
+opened. It now has 132 characters like the other file names.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/calcstabletimeincvol.f |  2 +-
+ src/cyclicsymmetrymodels.f |  4 ++--
+ src/flowoutput.f           |  5 +----
+ src/gencontelem_f2f.f      |  8 ++------
+ src/gencontelem_n2f.f      | 13 +++----------
+ src/gentiedmpc.f           |  2 +-
+ src/getdesiinfo2d.f        |  2 +-
+ src/getdesiinfo3d.f        |  2 +-
+ src/getdesiinfo3d_robust.f |  2 +-
+ src/getglobalresults.c     |  6 +++++-
+ src/openfile.f             |  7 +++----
+ src/openfilefluidfem.f     |  5 +----
+ src/readforce.f            | 14 ++++----------
+ src/readsen.f              |  9 ++-------
+ src/readview.f             |  7 ++-----
+ src/spcmpcmortar.f         |  2 +-
+ src/writeinputdeck.f       |  5 +----
+ src/writesen.f             |  9 ++-------
+ src/writetrilinos.f        |  6 +++---
+ src/writeview.f            |  5 +----
+ 20 files changed, 38 insertions(+), 77 deletions(-)
+
+diff --git a/src/calcstabletimeincvol.f b/src/calcstabletimeincvol.f
+index d51bddd..d8d9227 100644
+--- a/src/calcstabletimeincvol.f
++++ b/src/calcstabletimeincvol.f
+@@ -440,7 +440,7 @@ c            if(mortar.eq.-1) elemfac=0.9d0
+         dtset=dtset/safefac
+         mscalmethod=1
+ !     
+-        ilen=index(jobnamef(1),' ')-1
++        ilen=len_trim(jobnamef(1))
+         fn=jobnamef(1)(1:ilen)//'_WarnElementMassScaled.nam'
+         open(40,file=fn,status='unknown')
+         write(40,*) '*ELSET,ELSET=MassScaled'
+diff --git a/src/cyclicsymmetrymodels.f b/src/cyclicsymmetrymodels.f
+index deaaa13..9ba5e29 100644
+--- a/src/cyclicsymmetrymodels.f
++++ b/src/cyclicsymmetrymodels.f
+@@ -1393,11 +1393,11 @@ c     &         (dabs(zp-zpd).lt.1.d-10)) then
+         write(*,*) '        node in a cyclic symmetry definition no '
+         write(*,*) '        independent counterpart was found.'
+         write(*,*) '        Failed nodes are stored in file '
+-        write(*,*) '        ',fn(1:index(fn,' ')-1)
++        write(*,*) '        ',fn(1:len_trim(fn))
+         write(*,*) '        This file can be loaded into'
+         write(*,*) '        an active cgx-session by typing'
+         write(*,*) 
+-     &       '      read ',fn(1:index(fn,' ')-1),' inp'
++     &       '      read ',fn(1:len_trim(fn)),' inp'
+         write(*,*)
+         close(40)
+       else
+diff --git a/src/flowoutput.f b/src/flowoutput.f
+index c84504f..3d58cc4 100644
+--- a/src/flowoutput.f
++++ b/src/flowoutput.f
+@@ -57,10 +57,7 @@
+ !
+ !     output element per element in a dedicated file (jobname.net)      
+ !     
+-      do ilen=1,132
+-         if(jobnamef(1)(ilen:ilen).eq.' ') exit
+-      enddo
+-      ilen=ilen-1
++      ilen=len_trim(jobnamef(1))
+ !     
+       fnnet=jobnamef(1)(1:ilen)//'.net'
+       open(1,file=fnnet,status='unknown')
+diff --git a/src/gencontelem_f2f.f b/src/gencontelem_f2f.f
+index 907b636..02dc2e4 100644
+--- a/src/gencontelem_f2f.f
++++ b/src/gencontelem_f2f.f
+@@ -28,10 +28,9 @@
+       implicit none
+ !     
+       character*8 lakon(*)
+-      character*33 cfile
+       character*81 tieset(3,*),setname
+       character*87 filab(*)
+-      character*132 jobnamef(*)
++      character*132 jobnamef(*),cfile
+ !     
+       integer ntie,ifree,nasym,nstate_,ne0,
+      &     itietri(2,ntie),ipkon(*),kon(*),koncont(4,*),ne,nel,
+@@ -101,10 +100,7 @@
+       if(filab(1)(3:3).eq.'C') then
+         iteller=iteller+1
+ !     
+-        do i=1,132
+-          if(jobnamef(1)(i:i).eq.' ') exit
+-        enddo
+-        i=i-1
++        i=len_trim(jobnamef(1))
+         cfile=jobnamef(1)(1:i)//'.cel'
+         open(27,file=cfile,status='unknown',position='append')
+ !     
+diff --git a/src/gencontelem_n2f.f b/src/gencontelem_n2f.f
+index e8a4d07..d05c24c 100644
+--- a/src/gencontelem_n2f.f
++++ b/src/gencontelem_n2f.f
+@@ -31,10 +31,9 @@
+       implicit none
+ !     
+       character*8 lakon(*)
+-      character*33 cfile
+       character*81 tieset(3,*),slavset,set(*),noset,setname
+       character*87 filab(*)
+-      character*132 jobnamef(*)
++      character*132 jobnamef(*),cfile
+ !     
+       integer ntie,ifree,nasym,icutb,ne0,mortar,jqw(*),iroww(*),
+      &     itietri(2,ntie),ipkon(*),kon(*),koncont(4,*),ne,node,
+@@ -104,10 +103,7 @@
+ !     
+       filedebug=0
+       if(filedebug.gt.0) then
+-        do i=1,132
+-          if(jobnamef(1)(i:i).eq.' ') exit
+-        enddo
+-        i=i-1
++        i=len_trim(jobnamef(1))
+         cfile=jobnamef(1)(1:i)//'.wb'
+         open(88,file=cfile,status='unknown',position='append')
+         setname(1:15)='contactelements'
+@@ -152,10 +148,7 @@
+       if(filab(1)(3:3).eq.'C') then
+ c     iteller=iteller+1
+ !     
+-        do i=1,132
+-          if(jobnamef(1)(i:i).eq.' ') exit
+-        enddo
+-        i=i-1
++        i=len_trim(jobnamef(1))
+         cfile=jobnamef(1)(1:i)//'.cel'
+         open(27,file=cfile,status='unknown',position='append')
+ !     
+diff --git a/src/gentiedmpc.f b/src/gentiedmpc.f
+index 467d5f7..22928be 100644
+--- a/src/gentiedmpc.f
++++ b/src/gentiedmpc.f
+@@ -86,7 +86,7 @@
+ !     opening a file to store the nodes which are not connected
+ !     
+       iwrite=0
+-      ilen=index(jobnamef,' ')-1
++      ilen=len_trim(jobnamef)
+       fn=jobnamef(1:ilen)//'_WarnNodeMissTiedContact.nam'
+       open(40,file=fn,status='unknown')
+       write(40,*) '*NSET,NSET=WarnNodeMissTiedContact'
+diff --git a/src/getdesiinfo2d.f b/src/getdesiinfo2d.f
+index 9efa81c..56ba70c 100644
+--- a/src/getdesiinfo2d.f
++++ b/src/getdesiinfo2d.f
+@@ -151,7 +151,7 @@ c                  write(*,*) 'getdesiinfo2d',nodeold,iponoel2d(nodeold)
+ !     design variables
+ !
+       iwrite=0
+-      ilen=index(jobnamef,' ')-1
++      ilen=len_trim(jobnamef)
+       fn=jobnamef(1:ilen)//'_WarnNodeDesignReject.nam'
+       open(40,file=fn,status='unknown')
+       write(40,*) '*NSET,NSET=WarnNodeDesignReject'
+diff --git a/src/getdesiinfo3d.f b/src/getdesiinfo3d.f
+index 80941bc..d3496f3 100644
+--- a/src/getdesiinfo3d.f
++++ b/src/getdesiinfo3d.f
+@@ -131,7 +131,7 @@
+ !     design variables
+ !
+       iwrite=0
+-      ilen=index(jobnamef,' ')-1
++      ilen=len_trim(jobnamef)
+       fn=jobnamef(1:ilen)//'_WarnNodeDesignReject.nam'
+       open(40,file=fn,status='unknown')
+       write(40,*) '*NSET,NSET=WarnNodeDesignReject'
+diff --git a/src/getdesiinfo3d_robust.f b/src/getdesiinfo3d_robust.f
+index 3eaa363..5638021 100644
+--- a/src/getdesiinfo3d_robust.f
++++ b/src/getdesiinfo3d_robust.f
+@@ -90,7 +90,7 @@
+ !     design variables
+ !
+       iwrite=0
+-      ilen=index(jobnamef,' ')-1
++      ilen=len_trim(jobnamef)
+       fn=jobnamef(1:ilen)//'_WarnNodeDesignReject.nam'
+       open(40,file=fn,status='unknown')
+       write(40,*) '*NSET,NSET=WarnNodeDesignReject'
+diff --git a/src/getglobalresults.c b/src/getglobalresults.c
+index f93902e..f8b3902 100644
+--- a/src/getglobalresults.c
++++ b/src/getglobalresults.c
+@@ -78,7 +78,7 @@ void getglobalresults (char *masterfile,ITG **integerglobp,double **doubleglobp,
+     /* reading the global coordinates and the topology from file
+        (if any, else return) */
+     
+-    if(strcmp1(&masterfile[0]," ")==0)return;
++    if((*irefine==0)&&(strcmp1(&masterfile[0]," ")==0))return;
+     strcpy1(datin,&masterfile[0],132); 
+     for(i=0;i<MAX_LINE_LENGTH;i++){
+ 	if(strcmp1(&datin[i]," ")==0){
+@@ -86,6 +86,10 @@ void getglobalresults (char *masterfile,ITG **integerglobp,double **doubleglobp,
+ 	    break;
+ 	}
+     }
++
++    /* jobname.urf.frd: ends with '\0' and may contain blanks */
++
++    if(*irefine==1) strcpy2(datin,&masterfile[0],MAX_LINE_LENGTH);
+     
+     /* determining the appropriate step number: scanning the SPC
+        boundary conditions and distribed facial loads 
+diff --git a/src/openfile.f b/src/openfile.f
+index f26211f..001fbca 100644
+--- a/src/openfile.f
++++ b/src/openfile.f
+@@ -25,10 +25,9 @@
+ !
+ !     opening the input and output file
+ !
+-      do i=1,132
+-         if(jobname(i:i).eq.' ') exit
+-      enddo
+-      i=i-1
++!     the job name may contain blanks: only trailing blanks are cut
++!
++      i=len_trim(jobname)
+       if(i.gt.128) then
+          write(*,*) '*ERROR in openfile: input file name is too long:'
+          write(*,'(a132)') jobname(1:132)
+diff --git a/src/openfilefluidfem.f b/src/openfilefluidfem.f
+index ba89225..824759d 100644
+--- a/src/openfilefluidfem.f
++++ b/src/openfilefluidfem.f
+@@ -25,10 +25,7 @@
+ !
+ !     opening frd file
+ !
+-      do i=1,132
+-         if(jobname(i:i).eq.' ') exit
+-      enddo
+-      i=i-1
++      i=len_trim(jobname)
+       if(i.gt.128) then
+          write(*,*) 
+      &     '*ERROR in openfilefluid: input file name is too long:'
+diff --git a/src/readforce.f b/src/readforce.f
+index e0b9422..d29d1ac 100644
+--- a/src/readforce.f
++++ b/src/readforce.f
+@@ -50,11 +50,8 @@
+ !
+ !     creating name for force file
+ !
+-      do i=1,132
+-         if(jobnamef(i:i).eq.' ') exit
+-         name(i:i)=jobnamef(i:i)
+-      enddo
+-      i=i-1
++      i=len_trim(jobnamef)
++      name(1:i)=jobnamef(1:i)
+       name(i+1:i+6)='_force'
+       do j=i+7,144
+          name(j:j)=' '
+@@ -120,11 +117,8 @@
+ !
+ !     creating name for generalized force file
+ !
+-         do i=1,132
+-            if(jobnamef(i:i).eq.' ') exit
+-            name(i:i)=jobnamef(i:i)
+-         enddo
+-         i=i-1
++         i=len_trim(jobnamef)
++         name(1:i)=jobnamef(1:i)
+          name(i+1:i+9)='_genforce'
+          do j=i+10,144
+             name(j:j)=' '
+diff --git a/src/readsen.f b/src/readsen.f
+index aca4235..9786e23 100644
+--- a/src/readsen.f
++++ b/src/readsen.f
+@@ -32,13 +32,8 @@
+ !
+ !     storing the objectives
+ !
+-      do i=1,132
+-         cfile(i:i)=' '
+-      enddo
+-      do i=1,132
+-         if(jobnamef(1)(i:i).eq.' ') exit
+-         cfile(i:i)=jobnamef(1)(i:i)
+-      enddo
++      cfile=jobnamef(1)
++      i=len_trim(jobnamef(1))+1
+       cfile(i:i+4)='.sen0'
+       open(27,file=cfile,status='unknown')
+ !
+diff --git a/src/readview.f b/src/readview.f
+index 5a508f4..0d2ccc8 100644
+--- a/src/readview.f
++++ b/src/readview.f
+@@ -50,10 +50,7 @@
+       write(*,*)
+ !     
+       if(jobnamef(2)(1:1).eq.' ') then
+-         do i=1,132
+-            if(jobnamef(1)(i:i).eq.' ') exit
+-         enddo
+-         i=i-1
++         i=len_trim(jobnamef(1))
+          fnvw=jobnamef(1)(1:i)//'.vwf'
+       else
+          fnvw=jobnamef(2)
+@@ -123,7 +120,7 @@
+          write(*,*) '*ERROR in readview: CalculiX ',
+      &      versionvwf(1:lengthvwf)
+          write(*,*) '       in viewfactor file ',
+-     %           fnvw(1:index(fnvw,' ')-1),' does not'
++     %           fnvw(1:len_trim(fnvw)),' does not'
+          write(*,*) '       correspond to the actual CalculiX ',
+      &         version(1:length)
+          write(*,*)
+diff --git a/src/spcmpcmortar.f b/src/spcmpcmortar.f
+index 0734f9b..513eafb 100644
+--- a/src/spcmpcmortar.f
++++ b/src/spcmpcmortar.f
+@@ -157,7 +157,7 @@
+ !     opening a file to store the nodes which are not connected
+ !
+       iwrite=0
+-      ilen=index(jobnamef(1),' ')-1
++      ilen=len_trim(jobnamef(1))
+       fn=jobnamef(1)(1:ilen)//'_WarnSlaveNodeUnallowedMpc.nam'
+       open(40,file=fn,status='unknown')
+       write(40,*) '*NSET,NSET=WarnSlaveNodeUnallowedMpc'
+diff --git a/src/writeinputdeck.f b/src/writeinputdeck.f
+index 3223012..9bc660a 100644
+--- a/src/writeinputdeck.f
++++ b/src/writeinputdeck.f
+@@ -117,10 +117,7 @@
+       three=3
+       six=6
+ !
+-      do len=1,132
+-        if(jobnamef(len:len).eq.' ') exit
+-      enddo
+-      len=len-1
++      len=len_trim(jobnamef)
+ 
+       fnequ=jobnamef(1:len)//'.equ'
+       open(20,file=fnequ(1:len+4),status='unknown',err=100)
+diff --git a/src/writesen.f b/src/writesen.f
+index 3015d17..f6474d0 100644
+--- a/src/writesen.f
++++ b/src/writesen.f
+@@ -30,13 +30,8 @@
+ !
+ !     storing the objectives
+ !
+-      do i=1,132
+-         cfile(i:i)=' '
+-      enddo
+-      do i=1,132
+-         if(jobnamef(1)(i:i).eq.' ') exit
+-         cfile(i:i)=jobnamef(1)(i:i)
+-      enddo
++      cfile=jobnamef(1)
++      i=len_trim(jobnamef(1))+1
+       cfile(i:i+4)='.sen0'
+       open(27,file=cfile,status='unknown')
+ !
+diff --git a/src/writetrilinos.f b/src/writetrilinos.f
+index 218db48..3ee4e9a 100644
+--- a/src/writetrilinos.f
++++ b/src/writetrilinos.f
+@@ -28,9 +28,9 @@
+ !     
+       real*8 ad(*),au(*),b(*),co(3,*),null,one
+ !
+-      fnlhs=jobnamef(1:index(jobnamef,' ')-1)//'.lhs'
+-      fnrhs=jobnamef(1:index(jobnamef,' ')-1)//'.rhs'
+-      fnrig=jobnamef(1:index(jobnamef,' ')-1)//'.rig'
++      fnlhs=jobnamef(1:len_trim(jobnamef))//'.lhs'
++      fnrhs=jobnamef(1:len_trim(jobnamef))//'.rhs'
++      fnrig=jobnamef(1:len_trim(jobnamef))//'.rig'
+ !
+       null=0.d0
+       one=1.d0
+diff --git a/src/writeview.f b/src/writeview.f
+index eaee8fa..af16817 100644
+--- a/src/writeview.f
++++ b/src/writeview.f
+@@ -41,10 +41,7 @@
+       write(*,*)
+ !     
+       if(jobnamef(3)(1:1).eq.' ') then
+-         do i=1,132
+-            if(jobnamef(1)(i:i).eq.' ') exit
+-         enddo
+-         i=i-1
++         i=len_trim(jobnamef(1))
+          fnvw=jobnamef(1)(1:i)//'.vwf'
+       else
+          fnvw=jobnamef(3)
+-- 
+2.43.0
+

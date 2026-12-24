@@ -1,0 +1,73 @@
+From 2240882c1adfc7cdb88c8a1f8980d59d79d0cd2c Mon Sep 17 00:00:00 2001
+From: east_electric <opensource@eastelectric.ro>
+Date: Mon, 21 Dec 2026 04:00:00 +0200
+Subject: [PATCH] src/pastix.c: free b_backup when falling back to double
+ precision
+
+In pastix_main_generic() the branch taken after a failed mixed precision
+solve (rc == -1, "falling back to double precision") returns before the
+SFREE(b_backup) at the end of the function. The copy of the right hand
+side (nrhs*neq doubles) made at the start of the call is lost each time
+this branch is taken.
+
+Free it before the return. b_backup is a local of the call and the
+inner call has its own copy, so nothing is freed twice.
+
+src/pastix.c is the binding for PaStiX4CalculiX. The same line for the
+PaStiX 6.4.0 binding is in pull request #352 (commit f0ee4ae).
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+---
+ src/pastix.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/pastix.c b/src/pastix.c
+index 6ae0f37..3517f6d 100644
+--- a/src/pastix.c
++++ b/src/pastix.c
+@@ -1128,6 +1128,7 @@ void pastix_main_generic(double *ad, double *au, double *adb, double *aub,
+ 			forceRedo = 1;
+ 		}
+ 			
++		SFREE(b_backup);
+ 		return;
+ 	}
+     else if( rc == -2){
+-- 
+2.43.0
+
+From 27edff510e45a7935f93a40639a55733debbcad8 Mon Sep 17 00:00:00 2001
+From: east_electric <opensource@eastelectric.ro>
+Date: Mon, 21 Dec 2026 04:00:00 +0200
+Subject: [PATCH] src/pastix.c: free the right hand side copy when the solution
+ contains NaN
+
+If the solution contains NaN, pastix_solve_generic() returns -1 or -2
+before its SFREE(b). Its copy of the right hand side (nrhs*neq doubles)
+is lost each time.
+
+Free it in that branch. Nothing else changes.
+
+src/pastix.c is the binding for PaStiX4CalculiX. The same line for the
+PaStiX 6.4.0 binding is in pull request #352 (commit db1ed71).
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+---
+ src/pastix.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/pastix.c b/src/pastix.c
+index 6ae0f37..98802ec 100644
+--- a/src/pastix.c
++++ b/src/pastix.c
+@@ -852,6 +852,7 @@ ITG pastix_solve_generic(double *x, ITG *neq,ITG *symmetryflag,ITG *nrhs){
+     // check for NaN in the solution
+     if( x[0] != x[0] ){
+         printf("\nSolution contains NaN!\n\n");
++        SFREE(b);
+         if( noScale ){
+             return -1;
+         }
+-- 
+2.43.0
+

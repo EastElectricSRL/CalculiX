@@ -1,0 +1,256 @@
+From: east_electric <opensource@eastelectric.ro>
+Subject: [PATCH] Iterate for nonlinear springs in *STATIC without NLGEOM (#335)
+
+A *STATIC step without NLGEOM solved a model with *SPRING,NONLINEAR once,
+with the first slope of the spring table.
+
+- statics.f, calinput.f: a nonlinear spring now starts the nonlinear
+  procedure (iperturb(1)=4, as contact does); steps.f resets this at the
+  next step.
+- CalculiX.c: start value of the energy if it is first asked for in a
+  later step.
+- checkconvergence.c: a solution that is not finite is no longer accepted
+  as converged.
+
+SPRING1 and SPRING2 also need pull request #357 by another author.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+
+diff --git a/src/calinput.f b/src/calinput.f
+index c4b167b..4b5190b 100644
+--- a/src/calinput.f
++++ b/src/calinput.f
+@@ -1097,7 +1097,7 @@ c
+      &       inp,ithermal,cs,ics,tieset,istartset,
+      &       iendset,ialset,ipompc,nodempc,coefmpc,nmpc,nmpc_,ikmpc,
+      &       ilmpc,mpcfree,mcs,set,nset,labmpc,ipoinpc,iexpl,nef,ttime,
+-     &       iaxial,nelcon,nmat,tincf,ier)
++     &       iaxial,nelcon,nmat,tincf,matname,ier)
+ !     
+       elseif(textpart(1)(1:20).eq.'*STEADYSTATEDYNAMICS') then
+         call steadystatedynamicss(inpc,textpart,nmethod,
+diff --git a/src/statics.f b/src/statics.f
+index 99f5905..c89f46d 100644
+--- a/src/statics.f
++++ b/src/statics.f
+@@ -21,7 +21,7 @@
+      &  ithermal,cs,ics,tieset,istartset,
+      &  iendset,ialset,ipompc,nodempc,coefmpc,nmpc,nmpc_,ikmpc,
+      &  ilmpc,mpcfree,mcs,set,nset,labmpc,ipoinpc,iexpl,nef,ttime,
+-     &  iaxial,nelcon,nmat,tincf,ier)
++     &  iaxial,nelcon,nmat,tincf,matname,ier)
+ !
+ !     reading the input deck: *STATIC
+ !
+@@ -41,6 +41,7 @@
+ !
+       character*1 inpc(*)
+       character*20 labmpc(*),solver
++      character*80 matname(*)
+       character*81 set(*),tieset(3,*)
+       character*132 textpart(16)
+ !
+@@ -131,6 +132,21 @@
+ !
+       nmethod=1
+ !
++!     a nonlinear spring (*SPRING,NONLINEAR; stored in springs.f as
++!     material SPRING with nelcon(1,*)=-51) triggers a call to
++!     nonlingeo but not automatically to the nonlinear calculation
++!     of strains (cf. contactpairs.f)
++!
++      if(iperturb(1).eq.0) then
++         do i=1,nmat
++            if((matname(i).eq.'SPRING').and.
++     &         (nelcon(1,i).eq.-51)) then
++               iperturb(1)=4
++               exit
++            endif
++         enddo
++      endif
++!
+ !     check for nodes on a cyclic symmetry axis
+ !
+       if((mcs.eq.0).or.(iaxial.eq.180)) then
+diff --git a/src/steps.f b/src/steps.f
+index 8fc840d..a89fb23 100644
+--- a/src/steps.f
++++ b/src/steps.f
+@@ -47,7 +47,10 @@
+          newstep=1
+       endif
+ !
+-      if(iperturb(1).lt.2) iperturb(1)=0
++!     iperturb(1)=4: set in statics.f because of a nonlinear spring;
++!     valid for one step only
++!
++      if((iperturb(1).lt.2).or.(iperturb(1).eq.4)) iperturb(1)=0
+       if(irstrt(1).lt.0) irstrt(1)=0
+       istep=istep+1
+ !
+diff --git a/src/CalculiX.c b/src/CalculiX.c
+index 29085b0..3c5e216 100644
+--- a/src/CalculiX.c
++++ b/src/CalculiX.c
+@@ -1041,7 +1041,15 @@ int main(int argc,char *argv[])
+ 
+     if((nener==1)&&(nenerold==0)){
+       NNEW(ener,double,2*mi[0]*ne);
+-      if((istep>1)&&(iperturb[0]>1)){
++      if((istep>1)&&(iperturb[0]==4)){
++
++	/* only springs are nonlinear (cf. statics.f): the energy is
++	   accumulated starting from zero stress and strain, which leads
++	   to the total energy, as in linstatic.c */
++
++	DMEMSET(sti,0,6*mi[0]*ne,0.);
++	DMEMSET(eme,0,6*mi[0]*ne,0.);
++      }else if((istep>1)&&(iperturb[0]>1)){
+ 	printf(" *ERROR in CalculiX: in nonlinear calculations\n");
+ 	printf("        energy output requests, if any,\n");
+ 	printf("        must be specified in the first step\n\n");
+diff --git a/src/checkconvergence.c b/src/checkconvergence.c
+index a47047e..66d7ea6 100644
+--- a/src/checkconvergence.c
++++ b/src/checkconvergence.c
+@@ -193,6 +193,17 @@ void checkconvergence(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
+ 	 (cam[1]<1.e-8))))iconvergence=1;
+   }
+ 
++  /* a solution which is not finite (e.g. singular matrix because the load
++     exceeds the largest force a spring can take) is no solution */
++
++  if(((*ithermal!=2)&&((!isfinite(cam[0]))||(!isfinite(qa[0]))))||
++     ((*ithermal>1)&&((!isfinite(cam[1]))||(!isfinite(qa[1]))))){
++    iconvergence=0;
++    idivergence=1;
++    if(*ithermal!=2) uam[0]=0.;
++    if(*ithermal>1) uam[1]=0.;
++  }
++
+   /* reset kscale */
+ 
+   if(iconvergence==1){
+diff --git a/test/spring8.inp b/test/spring8.inp
+new file mode 100644
+--- /dev/null
++++ b/test/spring8.inp
+@@ -0,0 +1,55 @@
++**
++**   Structure: spring.
++**   Test objective: *SPRING,NONLINEAR in a *STATIC step without
++**   NLGEOM; the first step is a *FREQUENCY step.
++**   Exact: u=2 (force 40 at an elongation of 1, then slope 10).
++**
++*NODE,NSET=N
++1,10.,0.,0.
++2,0.,0.,0.
++11,0.,5.,0.
++12,1.,5.,0.
++13,1.,6.,0.
++14,0.,6.,0.
++15,0.,5.,1.
++16,1.,5.,1.
++17,1.,6.,1.
++18,0.,6.,1.
++*NSET,NSET=P
++1,2
++*ELEMENT,TYPE=C3D8,ELSET=C
++2,11,12,13,14,15,16,17,18
++*ELEMENT,TYPE=MASS,ELSET=M
++3,1
++*MASS,ELSET=M
++1.
++*MATERIAL,NAME=CU
++*ELASTIC
++1000.,0.3
++*DENSITY
++1.
++*SOLID SECTION,ELSET=C,MATERIAL=CU
++*ELEMENT,TYPE=SPRINGA,ELSET=K
++1,1,2
++*SPRING,ELSET=K,NONLINEAR
++0.,0.
++40.,1.
++80.,5.
++*BOUNDARY
++1,2,3
++2,1,3
++11,1,3
++12,1,3
++13,1,3
++14,1,3
++*STEP
++*FREQUENCY
++2
++*END STEP
++*STEP
++*STATIC
++*CLOAD
++1,1,50.
++*NODE PRINT,NSET=P
++U,RF
++*END STEP
+diff --git a/test/spring8.dat.ref b/test/spring8.dat.ref
+new file mode 100644
+--- /dev/null
++++ b/test/spring8.dat.ref
+@@ -0,0 +1,57 @@
++
++                        S T E P       1
++
++
++     E I G E N V A L U E   O U T P U T
++
++ MODE NO    EIGENVALUE                       FREQUENCY   
++                                     REAL PART            IMAGINARY PART
++                           (RAD/TIME)      (CYCLES/TIME     (RAD/TIME)
++
++      1   0.4000000E+02   0.6324555E+01   0.1006584E+01   0.0000000E+00
++      2   0.6285364E+03   0.2507063E+02   0.3990115E+01   0.0000000E+00
++
++     P A R T I C I P A T I O N   F A C T O R S
++
++MODE NO.   X-COMPONENT     Y-COMPONENT     Z-COMPONENT     X-ROTATION      Y-ROTATION      Z-ROTATION
++
++      1  -0.1000000E+01  -0.2818734E-17   0.5882447E-22   0.2917639E-17  -0.3306691E-17   0.1568182E-16
++      2   0.4426272E+00   0.3398148E+00   0.1266348E-15  -0.3655992E+00   0.4762129E+00  -0.2264542E+01
++
++     E F F E C T I V E   M O D A L   M A S S
++
++MODE NO.   X-COMPONENT     Y-COMPONENT     Z-COMPONENT     X-ROTATION      Y-ROTATION      Z-ROTATION
++
++      1   0.1000000E+01   0.7945264E-35   0.3460318E-44   0.8512620E-35   0.1093421E-34   0.2459195E-33
++      2   0.1959188E+00   0.1154741E+00   0.1603638E-31   0.1336628E+00   0.2267787E+00   0.5128151E+01
++TOTAL     0.1195919E+01   0.1154741E+00   0.1603638E-31   0.1336628E+00   0.2267787E+00   0.5128151E+01
++
++     T O T A L   E F F E C T I V E   M A S S
++
++           X-COMPONENT     Y-COMPONENT     Z-COMPONENT     X-ROTATION      Y-ROTATION      Z-ROTATION
++
++          0.1333333E+01   0.3333333E+00   0.3333333E+00   0.1044444E+02   0.4444444E+00   0.1022222E+02
++
++
++     F R A C T I O N   O F   T O T A L S
++
++           X-COMPONENT     Y-COMPONENT     Z-COMPONENT     X-ROTATION      Y-ROTATION      Z-ROTATION
++
++          0.8969391E+00   0.3464222E+00   0.4810913E-31   0.1279750E-01   0.5102521E+00   0.5016670E+00
++
++
++                        S T E P       2
++
++
++                                INCREMENT     1
++
++
++ displacements (vx,vy,vz) for set P and time  0.1000000E+01
++
++         1  2.000000E+00  0.000000E+00  0.000000E+00
++         2  0.000000E+00  0.000000E+00  0.000000E+00
++
++ forces (fx,fy,fz) for set P and time  0.1000000E+01
++
++         1  5.000000E+01  0.000000E+00  0.000000E+00
++         2 -5.000000E+01  0.000000E+00  0.000000E+00
