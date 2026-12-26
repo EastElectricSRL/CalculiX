@@ -1,0 +1,29 @@
+From: east_electric <opensource@eastelectric.ro>
+Subject: [PATCH] Mass matrix of plane and axisymmetric elements in implicit dynamics (#306)
+
+CPS4, CPE4, CAX4, CPS8R, CPE8R and CAX8R are integrated over half the
+thickness and completed by symmetry. This was skipped for the mass matrix of
+the implicit procedure: half the mass, a free body moved twice as far.
+Cause and solution published by sandervdbroek (#306). The patch does not
+depend on other patches. It changes (corrects) all implicit dynamic results
+with these elements.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+diff --git a/src/e_c3d.f b/src/e_c3d.f
+index 6353809..2f541fc 100644
+--- a/src/e_c3d.f
++++ b/src/e_c3d.f
+@@ -2215,9 +2215,10 @@ c     Bernhardi end
+       endif
+ !     
+ !     for axially symmetric and plane stress/strain elements: 
+-!     complete s and sm
++!     complete s and sm (for these elements the scheme does not depend
++!     on intscheme, so the mass for the initial acceleration needs it too)
+ !     
+-      if(intscheme.eq.0) then
++      if((intscheme.eq.0).or.(mass.eq.1)) then
+         if(((lakonl(4:5).eq.'8 ').or.
+      &       ((lakonl(4:6).eq.'20R').and.(lakonl(7:8).ne.'BR'))).and.
+      &       ((lakonl(7:7).eq.'A').or.(lakonl(7:7).eq.'S').or.

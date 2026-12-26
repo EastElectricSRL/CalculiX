@@ -5,10 +5,10 @@ A *STATIC step without NLGEOM solved a model with *SPRING,NONLINEAR once,
 with the first slope of the spring table.
 
 - statics.f, calinput.f: a nonlinear spring now starts the nonlinear
-  procedure (iperturb(1)=4, as contact does); steps.f resets this at the
+  procedure (iperturb(1)=4), as contact does; steps.f resets this at the
   next step.
 - CalculiX.c: start value of the energy if it is first asked for in a
-  later step.
+  later step; the same in CalculiXstep.c.
 - checkconvergence.c: a solution that is not finite is no longer accepted
   as converged.
 
@@ -17,6 +17,46 @@ SPRING1 and SPRING2 also need pull request #357 by another author.
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
 
+diff --git a/src/CalculiX.c b/src/CalculiX.c
+index 29085b0..3c5e216 100644
+--- a/src/CalculiX.c
++++ b/src/CalculiX.c
+@@ -1041,7 +1041,15 @@ int main(int argc,char *argv[])
+ 
+     if((nener==1)&&(nenerold==0)){
+       NNEW(ener,double,2*mi[0]*ne);
+-      if((istep>1)&&(iperturb[0]>1)){
++      if((istep>1)&&(iperturb[0]==4)){
++
++	/* only springs are nonlinear (cf. statics.f): the energy is
++	   accumulated starting from zero stress and strain, which leads
++	   to the total energy, as in linstatic.c */
++
++	DMEMSET(sti,0,6*mi[0]*ne,0.);
++	DMEMSET(eme,0,6*mi[0]*ne,0.);
++      }else if((istep>1)&&(iperturb[0]>1)){
+ 	printf(" *ERROR in CalculiX: in nonlinear calculations\n");
+ 	printf("        energy output requests, if any,\n");
+ 	printf("        must be specified in the first step\n\n");
+diff --git a/src/CalculiXstep.c b/src/CalculiXstep.c
+index bde0f67..da32a78 100644
+--- a/src/CalculiXstep.c
++++ b/src/CalculiXstep.c
+@@ -1216,7 +1216,13 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
+ 
+     if((nener==1)&&(nenerold==0)){
+       NNEW(ener,double,mi[0]**ne*2);
+-      if((istep>1)&&(iperturb[0]>1)){
++      if((istep>1)&&(iperturb[0]==4)){
++
++	/* only springs are nonlinear (cf. CalculiX.c) */
++
++	DMEMSET(sti,0,6*mi[0]**ne,0.);
++	DMEMSET(eme,0,6*mi[0]**ne,0.);
++      }else if((istep>1)&&(iperturb[0]>1)){
+ 	printf(" *ERROR in CalculiX: in nonlinear calculations\n");
+ 	printf("        energy output must be selected in the first step\n\n");
+ 	FORTRAN(stop,());
 diff --git a/src/calinput.f b/src/calinput.f
 index c4b167b..4b5190b 100644
 --- a/src/calinput.f
@@ -30,6 +70,30 @@ index c4b167b..4b5190b 100644
  !     
        elseif(textpart(1)(1:20).eq.'*STEADYSTATEDYNAMICS') then
          call steadystatedynamicss(inpc,textpart,nmethod,
+diff --git a/src/checkconvergence.c b/src/checkconvergence.c
+index a47047e..9253f86 100644
+--- a/src/checkconvergence.c
++++ b/src/checkconvergence.c
+@@ -193,6 +193,19 @@ void checkconvergence(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
+ 	 (cam[1]<1.e-8))))iconvergence=1;
+   }
+ 
++  /* a solution which is not finite (e.g. singular matrix because the load
++     exceeds the largest force a spring can take) is no solution. uam is
++     reset as a precaution: prediction.c does so at the start of each
++     attempt, except for massless contact */
++
++  if(((*ithermal!=2)&&((!isfinite(cam[0]))||(!isfinite(qa[0]))))||
++     ((*ithermal>1)&&((!isfinite(cam[1]))||(!isfinite(qa[1]))))){
++    iconvergence=0;
++    idivergence=1;
++    if(*ithermal!=2) uam[0]=0.;
++    if(*ithermal>1) uam[1]=0.;
++  }
++
+   /* reset kscale */
+ 
+   if(iconvergence==1){
 diff --git a/src/statics.f b/src/statics.f
 index 99f5905..c89f46d 100644
 --- a/src/statics.f
@@ -89,111 +153,9 @@ index 8fc840d..a89fb23 100644
        if(irstrt(1).lt.0) irstrt(1)=0
        istep=istep+1
  !
-diff --git a/src/CalculiX.c b/src/CalculiX.c
-index 29085b0..3c5e216 100644
---- a/src/CalculiX.c
-+++ b/src/CalculiX.c
-@@ -1041,7 +1041,15 @@ int main(int argc,char *argv[])
- 
-     if((nener==1)&&(nenerold==0)){
-       NNEW(ener,double,2*mi[0]*ne);
--      if((istep>1)&&(iperturb[0]>1)){
-+      if((istep>1)&&(iperturb[0]==4)){
-+
-+	/* only springs are nonlinear (cf. statics.f): the energy is
-+	   accumulated starting from zero stress and strain, which leads
-+	   to the total energy, as in linstatic.c */
-+
-+	DMEMSET(sti,0,6*mi[0]*ne,0.);
-+	DMEMSET(eme,0,6*mi[0]*ne,0.);
-+      }else if((istep>1)&&(iperturb[0]>1)){
- 	printf(" *ERROR in CalculiX: in nonlinear calculations\n");
- 	printf("        energy output requests, if any,\n");
- 	printf("        must be specified in the first step\n\n");
-diff --git a/src/checkconvergence.c b/src/checkconvergence.c
-index a47047e..66d7ea6 100644
---- a/src/checkconvergence.c
-+++ b/src/checkconvergence.c
-@@ -193,6 +193,17 @@ void checkconvergence(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
- 	 (cam[1]<1.e-8))))iconvergence=1;
-   }
- 
-+  /* a solution which is not finite (e.g. singular matrix because the load
-+     exceeds the largest force a spring can take) is no solution */
-+
-+  if(((*ithermal!=2)&&((!isfinite(cam[0]))||(!isfinite(qa[0]))))||
-+     ((*ithermal>1)&&((!isfinite(cam[1]))||(!isfinite(qa[1]))))){
-+    iconvergence=0;
-+    idivergence=1;
-+    if(*ithermal!=2) uam[0]=0.;
-+    if(*ithermal>1) uam[1]=0.;
-+  }
-+
-   /* reset kscale */
- 
-   if(iconvergence==1){
-diff --git a/test/spring8.inp b/test/spring8.inp
-new file mode 100644
---- /dev/null
-+++ b/test/spring8.inp
-@@ -0,0 +1,55 @@
-+**
-+**   Structure: spring.
-+**   Test objective: *SPRING,NONLINEAR in a *STATIC step without
-+**   NLGEOM; the first step is a *FREQUENCY step.
-+**   Exact: u=2 (force 40 at an elongation of 1, then slope 10).
-+**
-+*NODE,NSET=N
-+1,10.,0.,0.
-+2,0.,0.,0.
-+11,0.,5.,0.
-+12,1.,5.,0.
-+13,1.,6.,0.
-+14,0.,6.,0.
-+15,0.,5.,1.
-+16,1.,5.,1.
-+17,1.,6.,1.
-+18,0.,6.,1.
-+*NSET,NSET=P
-+1,2
-+*ELEMENT,TYPE=C3D8,ELSET=C
-+2,11,12,13,14,15,16,17,18
-+*ELEMENT,TYPE=MASS,ELSET=M
-+3,1
-+*MASS,ELSET=M
-+1.
-+*MATERIAL,NAME=CU
-+*ELASTIC
-+1000.,0.3
-+*DENSITY
-+1.
-+*SOLID SECTION,ELSET=C,MATERIAL=CU
-+*ELEMENT,TYPE=SPRINGA,ELSET=K
-+1,1,2
-+*SPRING,ELSET=K,NONLINEAR
-+0.,0.
-+40.,1.
-+80.,5.
-+*BOUNDARY
-+1,2,3
-+2,1,3
-+11,1,3
-+12,1,3
-+13,1,3
-+14,1,3
-+*STEP
-+*FREQUENCY
-+2
-+*END STEP
-+*STEP
-+*STATIC
-+*CLOAD
-+1,1,50.
-+*NODE PRINT,NSET=P
-+U,RF
-+*END STEP
 diff --git a/test/spring8.dat.ref b/test/spring8.dat.ref
 new file mode 100644
+index 0000000..0588013
 --- /dev/null
 +++ b/test/spring8.dat.ref
 @@ -0,0 +1,57 @@
@@ -254,3 +216,64 @@ new file mode 100644
 +
 +         1  5.000000E+01  0.000000E+00  0.000000E+00
 +         2 -5.000000E+01  0.000000E+00  0.000000E+00
+diff --git a/test/spring8.inp b/test/spring8.inp
+new file mode 100644
+index 0000000..41239d6
+--- /dev/null
++++ b/test/spring8.inp
+@@ -0,0 +1,55 @@
++**
++**   Structure: spring.
++**   Test objective: *SPRING,NONLINEAR in a *STATIC step without
++**   NLGEOM; the first step is a *FREQUENCY step.
++**   Exact: u=2 (force 40 at an elongation of 1, then slope 10).
++**
++*NODE,NSET=N
++1,10.,0.,0.
++2,0.,0.,0.
++11,0.,5.,0.
++12,1.,5.,0.
++13,1.,6.,0.
++14,0.,6.,0.
++15,0.,5.,1.
++16,1.,5.,1.
++17,1.,6.,1.
++18,0.,6.,1.
++*NSET,NSET=P
++1,2
++*ELEMENT,TYPE=C3D8,ELSET=C
++2,11,12,13,14,15,16,17,18
++*ELEMENT,TYPE=MASS,ELSET=M
++3,1
++*MASS,ELSET=M
++1.
++*MATERIAL,NAME=CU
++*ELASTIC
++1000.,0.3
++*DENSITY
++1.
++*SOLID SECTION,ELSET=C,MATERIAL=CU
++*ELEMENT,TYPE=SPRINGA,ELSET=K
++1,1,2
++*SPRING,ELSET=K,NONLINEAR
++0.,0.
++40.,1.
++80.,5.
++*BOUNDARY
++1,2,3
++2,1,3
++11,1,3
++12,1,3
++13,1,3
++14,1,3
++*STEP
++*FREQUENCY
++2
++*END STEP
++*STEP
++*STATIC
++*CLOAD
++1,1,50.
++*NODE PRINT,NSET=P
++U,RF
++*END STEP

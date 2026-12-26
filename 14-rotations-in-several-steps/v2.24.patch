@@ -1,0 +1,1441 @@
+From: east_electric <opensource@eastelectric.ro>
+Subject: [PATCH] Moments and rotations in beam and shell nodes in more than one step
+ (#13, reported by sandervdbroek)
+
+A prescribed rotation or a moment in a beam or shell node is an equation for
+the mean rotation plus a hidden SPC or force on its angle. *BOUNDARY, OP=NEW
+removed the hidden SPC, not the equation, and the next step generated the
+equation a second time: wrong results without a message, or a crash. Now the
+equation of the first step is found and used again. A moment on a shell which
+is inclined to the global axes acts with its component in the shell plane,
+M*s instead of M/s (s = length of the projected axis).
+
+Needs 09-coupling-on-edges and 10-tie-on-2d-and-1d-elements.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+diff --git a/src/Makefile.inc b/src/Makefile.inc
+index 48f971d..070d72d 100644
+--- a/src/Makefile.inc
++++ b/src/Makefile.inc
+@@ -547,6 +547,9 @@ matrixassembles.f \
+ matvec.f \
+ matvec_struct.f \
+ maxdesvardisp.f \
++meanroteq.f \
++meanrotforc.f \
++meanrotnodes.f \
+ mechmodel.f \
+ membranemoments.f \
+ membranesections.f \
+diff --git a/src/boundarys.f b/src/boundarys.f
+index 96b11b9..7c4427b 100644
+--- a/src/boundarys.f
++++ b/src/boundarys.f
+@@ -22,7 +22,8 @@
+      &     mpcfree,inotr,trab,ntrans,ikboun,ilboun,ikmpc,ilmpc,nk_,
+      &     co,labmpc,boun_flag,typeboun,istat,n,iline,ipol,
+      &     inl,ipoinp,inp,nam_,namtot_,namta,amta,nmethod,iperturb,
+-     &     iaxial,ipoinpc,vold,mi,iamplitudedefault,namtot,ier,itied)
++     &     iaxial,ipoinpc,vold,mi,iamplitudedefault,namtot,ier,itied,
++     &     ne2boun,iponoel2dmax)
+ !     
+ !     reading the input deck: *BOUNDARY
+ !     
+@@ -47,7 +48,8 @@
+      &     ilmpc(*),nmpcold,id,idof,index1,ntrans,nk_,ipos,m,
+      &     iline,ipol,inl,ipoinp(2,*),inp(3,*),nam_,namtot,namtot_,
+      &     namta(3,*),idelay,nmethod,iperturb(*),lc,iaxial,ipoinpc(0:*),
+-     &     ktrue,mi(*),iglobstep,iamplitudedefault,ier,itied
++     &     ktrue,mi(*),iglobstep,iamplitudedefault,ier,itied,
++     &     ne2boun(2,*),iponoel2dmax
+ !     
+       real*8 xboun(*),bounval,coefmpc(*),trab(7,*),co(3,*),amta(2,*),
+      &     vold(0:mi(2),*),a,b,c,dd,d1,d2,temp1,temp2,gradient    
+@@ -179,6 +181,14 @@
+           nboun=nbounnew
+           kflag=2
+           call isortii(ikboun,ilboun,nboun,kflag)
++!     
++!     the SPC's prescribing the mean rotations of shells were removed
++!     as well: their indices are not valid any more
++!     
++          do j=1,iponoel2dmax
++            ne2boun(1,j)=0
++            ne2boun(2,j)=0
++          enddo
+         elseif(textpart(i)(1:6).eq.'OP=NEW') then
+           write(*,*)
+      &         '*INFO reading *BOUNDARY: OP=NEW only makes sense'
+diff --git a/src/calinput.f b/src/calinput.f
+index 665549f..ec793d2 100644
+--- a/src/calinput.f
++++ b/src/calinput.f
+@@ -341,7 +341,7 @@
+      &       nk_,co,labmpc,boun_flag,typeboun,istat,n,iline,
+      &       ipol,inl,ipoinp,inp,nam_,namtot_,namta,amta,nmethod,
+      &       iperturb,iaxial,ipoinpc,vold,mi,iamplitudedefault,
+-     &       namtot,ier,itied)
++     &       namtot,ier,itied,ne2boun,iponoel2dmax)
+         boun_flag=.true.
+ !     
+       elseif(textpart(1)(1:7).eq.'*BUCKLE') then
+diff --git a/src/gen3dboun.f b/src/gen3dboun.f
+index 44206d5..49fb854 100644
+--- a/src/gen3dboun.f
++++ b/src/gen3dboun.f
+@@ -45,13 +45,15 @@
+      &     idepnodes(80),l,iexpnode,indexx,irefnode,imax,isol,
+      &     nod,impc,istep,nrhs,ipiv(3),info,m,mi(*),itr,idirref,nnode,
+      &     ne2boun(2,*),ispc1,ispc2,node1,node2,ne,mpcfree,ndepnodes,
+-     &     midfix(3,4),mpcfreeold,ialeatoric,itied
++     &     midfix(3,4),mpcfreeold,ialeatoric,itied,nang,iang(3),
++     &     nodeang
+ !     
+       real*8 xboun(*),xnor(*),coefmpc(*),trab(7,*),val,co(3,*),
+      &     xnoref(3),dmax,d(3,3),e(3,3,3),alpha,q(3),w(3),xn(3),
+      &     a1(3),a2(3),dd,c1,c2,c3,ww,c(3,3),vold(0:mi(2),*),a(3,3),
+      &     e1(3),e2(3),t1(3),b(3,3),x(3),y(3),fv1(3),dot,
+-     &     fv2(3),z(3,3),xi1,xi2,xi3,u(3,3),r(3,3),xnode,dot1,dot2
++     &     fv2(3),z(3,3),xi1,xi2,xi3,u(3,3),r(3,3),xnode,dot1,dot2,
++     &     p(3),dotp,ddp,cosp,val2
+ !     
+       data d /1.d0,0.d0,0.d0,0.d0,1.d0,0.d0,0.d0,0.d0,1.d0/
+       data e /0.d0,0.d0,0.d0,0.d0,0.d0,-1.d0,0.d0,1.d0,0.d0,
+@@ -653,6 +655,75 @@
+ !     if more than one rotation is applied in this node,
+ !     the value of the second rotation (only two are
+ !     possible in the shell plane) is stored in SPC ispc2
++!     
++!     p is the unit vector along the projection of the rotation
++!     axis on the shell plane
++!     
++              do k=1,3
++                p(k)=(a(k,idirref)-dot*xn(k))/dsqrt(1.d0-dot*dot)
++              enddo
++!     
++!     mean rotation MPC's generated in a previous step (for a
++!     rotation or a moment) are still active: if possible the SPC is
++!     applied to their angle node; a second MPC for the same
++!     rotation would be linearly dependent
++!     
++              if(ne2boun(1,node).eq.0) then
++                call meanrotnodes(knor(indexk+1),3,ipompc,nodempc,
++     &               nmpc,ikmpc,ilmpc,labmpc,nang,iang)
++                nodeang=0
++                do k=1,nang
++                  if(dabs(p(1)*co(1,iang(k))+p(2)*co(2,iang(k))+
++     &                 p(3)*co(3,iang(k))).gt.0.9999d0) nodeang=iang(k)
++                enddo
++!     
++                if((nodeang.eq.0).and.(nang.gt.0)) then
++!     
++!     no MPC about p: if a rotation about another axis in the
++!     shell plane is prescribed as well, any MPC can be taken
++!     as first direction
++!     
++                  do k=1,3
++                    if(k.eq.idirref) cycle
++                    idof=8*(node-1)+3+k
++                    call nident(ikboun,idof,nboun,id)
++                    if(id.eq.0) cycle
++                    if(ikboun(id).ne.idof) cycle
++                    dotp=a(1,k)*xn(1)+a(2,k)*xn(2)+a(3,k)*xn(3)
++                    if(dabs(dotp).gt.0.999d0) cycle
++                    ddp=dsqrt(1.d0-dotp*dotp)
++                    cosp=(a(1,k)*p(1)+a(2,k)*p(2)+a(3,k)*p(3))/ddp
++                    if(dabs(cosp).lt.0.9999d0) nodeang=iang(1)
++                  enddo
++!     
++!     only the rotation about p is prescribed; it depends
++!     linearly on the two mean rotations which exist
++!     
++                  if((nodeang.eq.0).and.(nang.eq.2)) then
++                    call meanroteq(p,iang,nodeang,ipompc,nodempc,
++     &                   coefmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
++     &                   labmpc,nk,nk_,co,vold,mi)
++                  endif
++                endif
++!     
++!     SPC with value zero; the actual value is added below
++!     
++                if(nodeang.ne.0) then
++                  idir=1
++                  type='B'
++                  val2=0.d0
++                  call bounadd(nodeang,idir,idir,val2,nodeboun,
++     &                 ndirboun,xboun,nboun,nboun_,iamboun,
++     &                 iamplitude,nam,ipompc,nodempc,coefmpc,
++     &                 nmpc,nmpc_,mpcfree,inotr,trab,ntrans,
++     &                 ikboun,ilboun,ikmpc,ilmpc,co,nk,nk_,labmpc,
++     &                 type,typeboun,nmethod,iperturb,fixed,vold,
++     &                 nodeang,mi,label)
++                  idof=8*(nodeang-1)+1
++                  call nident(ikboun,idof,nboun,id)
++                  ne2boun(1,node)=ilboun(id)
++                endif
++              endif
+ !     
+               ispc1=ne2boun(1,node)
+               ispc2=ne2boun(2,node)
+@@ -749,16 +820,19 @@
+ !     
+                   ne2boun(1,node)=nboun
+                 endif
+-              elseif(a(1,idirref)*co(1,nodeboun(ispc1))+
+-     &               a(2,idirref)*co(2,nodeboun(ispc1))+
+-     &               a(3,idirref)*co(3,nodeboun(ispc1)).gt.
+-     &               0.9999d0) then
++              elseif((ispc2.eq.0).and.
++     &               (dabs(p(1)*co(1,nodeboun(ispc1))+
++     &               p(2)*co(2,nodeboun(ispc1))+
++     &               p(3)*co(3,nodeboun(ispc1))).gt.
++     &               0.9999d0)) then
+ !     
+ !     the dof of the applied rotation corresponds
+-!     to the first dof in the shell plane
++!     to the first dof in the shell plane (up to the sign)
+ !     
+-                val=val*dsqrt(1.d0-dot*dot)
+-                xboun(ispc1)=xboun(ispc1)+val
++                xboun(ispc1)=xboun(ispc1)+
++     &               val*(a(1,idirref)*co(1,nodeboun(ispc1))+
++     &               a(2,idirref)*co(2,nodeboun(ispc1))+
++     &               a(3,idirref)*co(3,nodeboun(ispc1)))
+               else
+ !     
+ !     applied rotation does not correspond to the
+@@ -791,6 +865,40 @@
+                   do k=1,3
+                     e2(k)=e2(k)/dd
+                   enddo
++!     
++!     check for an existing MPC in the second direction; if there
++!     are already two MPC's the other one is taken: its axis is
++!     not necessarily orthogonal to e1
++!     
++                  call meanrotnodes(knor(indexk+1),3,ipompc,nodempc,
++     &                 nmpc,ikmpc,ilmpc,labmpc,nang,iang)
++                  nodeang=0
++                  do k=1,nang
++                    if(iang(k).ne.node1) nodeang=iang(k)
++                  enddo
++                  if(nodeang.ne.0) then
++                    do k=1,3
++                      e2(k)=co(k,nodeang)
++                    enddo
++!     
++!     contribution of the rotations applied so far (about e1)
++!     
++                    val2=xboun(ispc1)*
++     &                   (e1(1)*e2(1)+e1(2)*e2(2)+e1(3)*e2(3))
++                    idir=1
++                    type='B'
++                    call bounadd(nodeang,idir,idir,val2,nodeboun,
++     &                   ndirboun,xboun,nboun,nboun_,iamboun,
++     &                   iamplitude,nam,ipompc,nodempc,coefmpc,
++     &                   nmpc,nmpc_,mpcfree,inotr,trab,ntrans,
++     &                   ikboun,ilboun,ikmpc,ilmpc,co,nk,nk_,labmpc,
++     &                   type,typeboun,nmethod,iperturb,fixed,vold,
++     &                   nodeang,mi,label)
++                    idof=8*(nodeang-1)+1
++                    call nident(ikboun,idof,nboun,id)
++                    ispc2=ilboun(id)
++                    ne2boun(2,node)=ispc2
++                  endif
+                 endif
+ !     
+ !     determine cosines between rotation direction and
+@@ -897,72 +1005,94 @@ c     ne2boun(2,ispcref)=nboun
+ !     
+ !     beams     
+ !     
++!     a mean rotation MPC about the same axis generated in a previous
++!     step is still active: the SPC is applied to its angle node
++!     
++            call meanrotnodes(knor(indexk+1),4,ipompc,nodempc,
++     &           nmpc,ikmpc,ilmpc,labmpc,nang,iang)
++            nodeang=0
++            do k=1,nang
++              dot=a(1,idirref)*co(1,iang(k))+a(2,idirref)*co(2,iang(k))+
++     &             a(3,idirref)*co(3,iang(k))
++              if(dabs(dot).gt.0.9999d0) then
++                nodeang=iang(k)
++                val=val*dot
++              endif
++            enddo
++!     
++            if(nodeang.eq.0) then
++!     
+ !     specific label for mean rotations for beams and
+ !     shells
+ !     
+-            label='MEANROTBS           '
+-            write(27,*) 'a MEAN ROTATION MPC was generated in node ',
+-     &           node
+-            write(27,*) '                about the axis (',
+-     &           a(1,idirref),',',a(2,idirref),',',a(3,idirref),')'
+-            write(27,*)
+-            nnodes=0
+-            do j=lstart,lend,linc
+-              nodeact=knor(indexk+j)
+-              do k=1,3
+-                nnodes=nnodes+1
+-                call usermpc(ipompc,nodempc,coefmpc,
+-     &               labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
+-     &               nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
+-     &               nboun,nboun_,nnodes,nodeact,co,label,
+-     &               typeboun,iperturb,node,idirref,xboun,
+-     &               ialeatoric)
++              label='MEANROTBS           '
++              write(27,*) 'a MEAN ROTATION MPC was generated in node ',
++     &             node
++              write(27,*) '                about the axis (',
++     &             a(1,idirref),',',a(2,idirref),',',a(3,idirref),')'
++              write(27,*)
++              nnodes=0
++              do j=lstart,lend,linc
++                nodeact=knor(indexk+j)
++                do k=1,3
++                  nnodes=nnodes+1
++                  call usermpc(ipompc,nodempc,coefmpc,
++     &                 labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
++     &                 nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
++     &                 nboun,nboun_,nnodes,nodeact,co,label,
++     &                 typeboun,iperturb,node,idirref,xboun,
++     &                 ialeatoric)
++                enddo
+               enddo
+-            enddo
+ !     
+ !     rotation value term
+ !     
+-            nodeact=nk+1
+-            do k=1,3
+-              co(k,nodeact)=a(k,idirref)
+-            enddo
+-            nnodes=nnodes+1
+-            call usermpc(ipompc,nodempc,coefmpc,
+-     &           labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
+-     &           nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
+-     &           nboun,nboun_,nnodes,nodeact,co,label,
+-     &           typeboun,iperturb,node,idirref,xboun,
+-     &           ialeatoric)
++              nodeact=nk+1
++              do k=1,3
++                co(k,nodeact)=a(k,idirref)
++              enddo
++              nnodes=nnodes+1
++              call usermpc(ipompc,nodempc,coefmpc,
++     &             labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
++     &             nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
++     &             nboun,nboun_,nnodes,nodeact,co,label,
++     &             typeboun,iperturb,node,idirref,xboun,
++     &             ialeatoric)
+ !     
+ !     inhomogeneous term
+ !     
+-            nodeact=0
+-            call usermpc(ipompc,nodempc,coefmpc,
+-     &           labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
+-     &           nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
+-     &           nboun,nboun_,nnodes,nodeact,co,label,
+-     &           typeboun,iperturb,node,idirref,xboun,
+-     &           ialeatoric)
++              nodeact=0
++              call usermpc(ipompc,nodempc,coefmpc,
++     &             labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
++     &             nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
++     &             nboun,nboun_,nnodes,nodeact,co,label,
++     &             typeboun,iperturb,node,idirref,xboun,
++     &             ialeatoric)
+ !     
+ !     end meanrotationmpc
++!     
++              if(nodeact.ne.-1) nodeang=nk
++            endif
+ !     
+ !     SPC angle term
+ !     
+-            if(nodeact.ne.-1) then
++            if(nodeang.ne.0) then
+               idir=1
+               type='B'
+-              call bounadd(nk,idir,idir,val,nodeboun,
++              call bounadd(nodeang,idir,idir,val,nodeboun,
+      &             ndirboun,xboun,nboun,nboun_,iamboun,
+      &             iamplitude,nam,ipompc,nodempc,coefmpc,
+      &             nmpc,nmpc_,mpcfree,inotr,trab,ntrans,
+      &             ikboun,ilboun,ikmpc,ilmpc,co,nk,nk_,labmpc,
+      &             type,typeboun,nmethod,iperturb,fixed,vold,
+-     &             nk,mi,label)
++     &             nodeang,mi,label)
+ !     
+ !     storing the index of the SPC with the angle
+ !     value in ilboun(id)
+ !     
+-              ilboun(id)=nboun
++              idof=8*(nodeang-1)+1
++              call nident(ikboun,idof,nboun,j)
++              ilboun(id)=ilboun(j)
+             endif
+ !     
+ !     for quadratic beams: fixing the middle nodes in between the
+diff --git a/src/gen3dforc.f b/src/gen3dforc.f
+index 782e43c..e9d631a 100644
+--- a/src/gen3dforc.f
++++ b/src/gen3dforc.f
+@@ -49,13 +49,15 @@
+      &     nod,impc,istep,nodeboun(*),ndirboun(*),ikboun(*),ilboun(*),
+      &     nboun,nboun_,iamboun(*),nmethod,iperturb(*),nrhs,ipiv(3),
+      &     mi(*),idefforc(*),nedge,idirstart,idirend,idirl,ndepnodes,
+-     &     mpcfreeold,info,m,ialeatoric,ncgnodes,itied,ilink
++     &     mpcfreeold,info,m,ialeatoric,ncgnodes,itied,ilink,
++     &     nang,iang(3),nodeang,nodeload
+ !     
+       real*8 xforc(*),trab(7,*),coefmpc(*),xnor(*),val,co(3,*),dot,
+      &     thicke(mi(3),*),pi,xboun(*),xnoref(3),dmax,d(3,3),e(3,3,3),
+      &     alpha,q(3),w(3),xn(3),a(3,3),a1(3),a2(3),dd,c1,c2,c3,ww,
+      &     vold(0:mi(2),*),e1(3),e2(3),t1(3),b(3,3),x(3),y(3),fv1(3),
+-     &     fv2(3),z(3,3),xi1,xi2,xi3,u(3,3),r(3,3),c(3,3)
++     &     fv2(3),z(3,3),xi1,xi2,xi3,u(3,3),r(3,3),c(3,3),
++     &     p(3),fac
+ !     
+       data d /1.d0,0.d0,0.d0,0.d0,1.d0,0.d0,0.d0,0.d0,1./
+       data e /0.d0,0.d0,0.d0,0.d0,0.d0,-1.d0,0.d0,1.d0,0.d0,
+@@ -658,87 +660,148 @@ c     vold(1,iexpnode)=alpha
+               call transformatrix(trab(1,itr),co(1,node),a)
+             endif
+ !     
+-!     check whether the rotation vector does not
+-!     have a component along the drilling direction
++!     shells: only the projection of the moment on the shell plane can
++!     be transferred by the section. a is replaced by the unit vector
++!     p along this projection, fac is the length of the projection of
++!     the original unit vector: a moment M about this vector is a
++!     moment fac*M about p
+ !     
++            fac=1.d0
+             if(lakon(ielem)(7:7).eq.'L') then
+               dot=a(1,idirref)*xn(1)+a(2,idirref)*xn(2)+
+      &             a(3,idirref)*xn(3)
+-              if(dot.gt.999d0) then
++              if(1.d0-dot*dot.lt.1.d-9) then
+                 write(*,*) '*WARNING in gen3dforc: applied'
+                 write(*,*) '         moment in node ',node
+-                write(*,*) '         and direction ',idir-1
+-                write(*,*) '         is nearly'
+-                write(*,*) 
+-     &               '         along the drilling'
+-                write(*,*) '         direction; this load is'
++                write(*,*) '         and direction ',idir
++                write(*,*) '         is along the drilling direction'
++                write(*,*) '         of the shell; this load is not'
+                 write(*,*) '         taken into account'
+                 write(*,*)
+                 cycle
+               endif
++              fac=dsqrt(1.d0-dot*dot)
++              do j=1,3
++                a(j,idirref)=(a(j,idirref)-dot*xn(j))/fac
++              enddo
+             endif
++            do j=1,3
++              p(j)=a(j,idirref)
++            enddo
++!     
++!     mean rotation MPC's generated before (for a moment or a
++!     prescribed rotation, maybe in a previous step) are still active;
++!     a second MPC for the same rotation would be linearly dependent.
++!     Therefore, a MPC about p is only generated if
++!     - no MPC about p exists and
++!     - for shells: there are no two MPC's yet, since the mean
++!       rotation about p depends linearly on two mean rotations about
++!       other axes in the shell plane
++!     
++            call meanrotnodes(knor(indexk+1),lstart,ipompc,nodempc,
++     &           nmpc,ikmpc,ilmpc,labmpc,nang,iang)
++            nodeang=0
++            do j=1,nang
++              dot=p(1)*co(1,iang(j))+p(2)*co(2,iang(j))+
++     &             p(3)*co(3,iang(j))
++              if(dabs(dot).gt.0.9999d0) then
++                nodeang=iang(j)
++                fac=fac*dot
++              endif
++            enddo
++            if((nodeang.eq.0).and.(nang.ge.2).and.
++     &           (lakon(ielem)(7:7).eq.'L')) nodeang=iang(1)
++!     
++            if(nodeang.eq.0) then
+ !     
+ !     specific label for mean rotations for beams and
+ !     shells
+ !     
+-            label='MEANROTBS           '
+-            write(27,*) 'a MEAN ROTATION MPC was generated in node ',
+-     &           node
+-            write(27,*)
+-            nnodes=0
+-            do j=lstart,lend,linc
+-              nodeact=knor(indexk+j)
+-              do k=1,3
+-                nnodes=nnodes+1
+-                call usermpc(ipompc,nodempc,coefmpc,
+-     &               labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
+-     &               nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
+-     &               nboun,nboun_,nnodes,nodeact,co,label,
+-     &               typeboun,iperturb,node,idirref,xboun,
+-     &               ialeatoric)
++              label='MEANROTBS           '
++              write(27,*) 'a MEAN ROTATION MPC was generated in node ',
++     &             node
++              write(27,*)
++              nnodes=0
++              do j=lstart,lend,linc
++                nodeact=knor(indexk+j)
++                do k=1,3
++                  nnodes=nnodes+1
++                  call usermpc(ipompc,nodempc,coefmpc,
++     &                 labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
++     &                 nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
++     &                 nboun,nboun_,nnodes,nodeact,co,label,
++     &                 typeboun,iperturb,node,idirref,xboun,
++     &                 ialeatoric)
++                enddo
+               enddo
+-            enddo
+ !     
+ !     rotation value term
+ !     
+-            nodeact=nk+1
+-            do k=1,3
+-              co(k,nodeact)=a(k,idirref)
+-            enddo
+-            nnodes=nnodes+1
+-            call usermpc(ipompc,nodempc,coefmpc,
+-     &           labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
+-     &           nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
+-     &           nboun,nboun_,nnodes,nodeact,co,label,
+-     &           typeboun,iperturb,node,idirref,xboun,
+-     &           ialeatoric)
++              nodeact=nk+1
++              do k=1,3
++                co(k,nodeact)=a(k,idirref)
++              enddo
++              nnodes=nnodes+1
++              call usermpc(ipompc,nodempc,coefmpc,
++     &             labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
++     &             nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
++     &             nboun,nboun_,nnodes,nodeact,co,label,
++     &             typeboun,iperturb,node,idirref,xboun,
++     &             ialeatoric)
+ !     
+ !     inhomogeneous term
+ !     
+-            nodeact=0
+-            call usermpc(ipompc,nodempc,coefmpc,
+-     &           labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
+-     &           nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
+-     &           nboun,nboun_,nnodes,nodeact,co,label,
+-     &           typeboun,iperturb,node,idirref,xboun,
+-     &           ialeatoric)
++              nodeact=0
++              call usermpc(ipompc,nodempc,coefmpc,
++     &             labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
++     &             nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
++     &             nboun,nboun_,nnodes,nodeact,co,label,
++     &             typeboun,iperturb,node,idirref,xboun,
++     &             ialeatoric)
+ !     
+ !     end meanrotationmpc
+ !     
+-!     SPC angle term
++              if(nodeact.ne.-1) nodeang=nk
++            endif
++!     
++!     node in which the moment is applied: the angle node if the
++!     moment acts exactly about its axis, else an extra node, the
++!     first DOF of which is the rotation about the axis specified by
++!     the user (times fac, i.e. work conjugate to the moment). A
++!     factor on the value would be lost if the moment is changed by a
++!     *CLOAD card in a later step
++!     
++            if(nodeang.ne.0) then
++              dot=p(1)*co(1,nodeang)+p(2)*co(2,nodeang)+
++     &             p(3)*co(3,nodeang)
++              if((dabs(dot).gt.0.9999d0).and.
++     &             (dabs(fac-1.d0).lt.1.d-9)) then
++                nodeload=nodeang
++              else
++                if(dabs(dot).gt.0.9999d0) then
++                  nang=1
++                  iang(1)=nodeang
++                else
++                  nang=2
++                endif
++                call meanrotforc(p,fac,nang,iang,nodeload,ipompc,
++     &               nodempc,coefmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
++     &               labmpc,nk,nk_,co,vold,mi)
++              endif
+ !     
+-            if(nodeact.ne.-1) then
+               idir=1
+-              call forcadd(nk,idir,val,nodeforc,
++              call forcadd(nodeload,idir,val,nodeforc,
+      &             ndirforc,xforc,nforc,nforc_,iamforc,
+      &             iamplitude,nam,ntrans,trab,inotr,co,
+      &             ikforc,ilforc,isector,add,user,idefforc,
+      &             ipompc,nodempc,nmpc,ikmpc,ilmpc,labmpc)
+ !     
+-!     storing the index of the SPC with the angle
+-!     value in ilboun(id)
++!     storing the index of the force on the angle in ilforc(id):
++!     from now on *CLOAD cards for this moment change that force
+ !     
+-              ilforc(id)=nforc
++              idof=8*(nodeload-1)+1
++              call nident(ikforc,idof,nforc,j)
++              ilforc(id)=ilforc(j)
+             endif
+ !     
+             cycle
+diff --git a/src/meanroteq.f b/src/meanroteq.f
+new file mode 100644
+index 0000000..ba38d7f
+--- /dev/null
++++ b/src/meanroteq.f
+@@ -0,0 +1,114 @@
++!     
++!     CalculiX - A 3-dimensional finite element program
++!     Copyright (C) 1998-2026 Guido Dhondt
++!     
++!     This program is free software; you can redistribute it and/or
++!     modify it under the terms of the GNU General Public License as
++!     published by the Free Software Foundation(version 2);
++!     
++!     
++!     This program is distributed in the hope that it will be useful,
++!     but WITHOUT ANY WARRANTY; without even the implied warranty of 
++!     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the 
++!     GNU General Public License for more details.
++!     
++!     You should have received a copy of the GNU General Public License
++!     along with this program; if not, write to the Free Software
++!     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++!     
++      subroutine meanroteq(axis,iang,nodeang,ipompc,nodempc,coefmpc,
++     &     nmpc,nmpc_,mpcfree,ikmpc,ilmpc,labmpc,nk,nk_,co,vold,mi)
++!     
++!     the mean rotations phi1 and phi2 of a shell section about two
++!     axes a1 and a2 in the shell plane are known (angle nodes iang(1)
++!     and iang(2)). The mean rotation about a third unit vector in
++!     that plane, axis=c1*a1+c2*a2, is not independent. It is
++!     introduced by the equation
++!     
++!     c1*phi1+c2*phi2-phi=0
++!     
++!     phi is the first DOF of the new node nodeang; its coordinates
++!     are the axis
++!     
++      implicit none
++!     
++      character*20 labmpc(*)
++!     
++      integer iang(*),nodeang,ipompc(*),nodempc(3,*),nmpc,nmpc_,
++     &     mpcfree,ikmpc(*),ilmpc(*),nk,nk_,mi(*),i,j,k,idof,id,
++     &     node(3),mpcfreeold
++!     
++      real*8 axis(3),coefmpc(*),co(3,*),vold(0:mi(2),*),c(3),b1,b2,g,dd
++!     
++      nk=nk+1
++      if(nk.gt.nk_) then
++        write(*,*) '*ERROR in meanroteq: increase nk_'
++        call exit(201)
++      endif
++      nmpc=nmpc+1
++      if(nmpc.gt.nmpc_) then
++        write(*,*) '*ERROR in meanroteq: increase nmpc_'
++        call exit(201)
++      endif
++      nodeang=nk
++!     
++!     components of axis in the (not necessarily orthogonal) basis
++!     a1,a2
++!     
++      b1=0.d0
++      b2=0.d0
++      g=0.d0
++      do i=1,3
++        co(i,nodeang)=axis(i)
++        b1=b1+axis(i)*co(i,iang(1))
++        b2=b2+axis(i)*co(i,iang(2))
++        g=g+co(i,iang(1))*co(i,iang(2))
++      enddo
++      dd=1.d0-g*g
++      c(1)=(b1-g*b2)/dd
++      c(2)=(b2-g*b1)/dd
++      c(3)=-1.d0
++      node(1)=iang(1)
++      node(2)=iang(2)
++      node(3)=nodeang
++!     
++!     start value of the rotation
++!     
++      vold(1,nodeang)=c(1)*vold(1,node(1))+c(2)*vold(1,node(2))
++!     
++!     the term with the largest coefficient is the dependent term
++!     
++      if(dabs(c(2)).gt.dabs(c(1))) then
++        node(1)=iang(2)
++        node(2)=iang(1)
++        dd=c(1)
++        c(1)=c(2)
++        c(2)=dd
++      endif
++!     
++      idof=8*(node(1)-1)+1
++      call nident(ikmpc,idof,nmpc-1,id)
++      do j=nmpc,id+2,-1
++        ikmpc(j)=ikmpc(j-1)
++        ilmpc(j)=ilmpc(j-1)
++      enddo
++      ikmpc(id+1)=idof
++      ilmpc(id+1)=nmpc
++      labmpc(nmpc)='                    '
++      ipompc(nmpc)=mpcfree
++!     
++      do k=1,3
++        nodempc(1,mpcfree)=node(k)
++        nodempc(2,mpcfree)=1
++        coefmpc(mpcfree)=c(k)
++        mpcfreeold=mpcfree
++        mpcfree=nodempc(3,mpcfree)
++        if(mpcfree.eq.0) then
++          write(*,*) '*ERROR in meanroteq: increase memmpc_'
++          call exit(201)
++        endif
++      enddo
++      nodempc(3,mpcfreeold)=0
++!     
++      return
++      end
+diff --git a/src/meanrotforc.f b/src/meanrotforc.f
+new file mode 100644
+index 0000000..c44c614
+--- /dev/null
++++ b/src/meanrotforc.f
+@@ -0,0 +1,134 @@
++!     
++!     CalculiX - A 3-dimensional finite element program
++!     Copyright (C) 1998-2026 Guido Dhondt
++!     
++!     This program is free software; you can redistribute it and/or
++!     modify it under the terms of the GNU General Public License as
++!     published by the Free Software Foundation(version 2);
++!     
++!     
++!     This program is distributed in the hope that it will be useful,
++!     but WITHOUT ANY WARRANTY; without even the implied warranty of 
++!     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the 
++!     GNU General Public License for more details.
++!     
++!     You should have received a copy of the GNU General Public License
++!     along with this program; if not, write to the Free Software
++!     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++!     
++      subroutine meanrotforc(p,fac,nang,iang,nodeload,ipompc,nodempc,
++     &     coefmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,labmpc,nk,nk_,co,
++     &     vold,mi)
++!     
++!     introduces a DOF phi which is work conjugate to a moment M in a
++!     node of a beam or shell. A moment M about an oblique axis acts
++!     on the section as a moment fac*M about the unit vector p. The
++!     mean rotations phi_j about the axes a_j are known (angle nodes
++!     iang(j)). With p=sum c_j*a_j the equation is
++!     
++!     phi-sum fac*c_j*phi_j=0
++!     
++!     phi is the first DOF of the new node nodeload. It is the
++!     dependent term: the equation does not constrain the section and
++!     does not interfere with SPC's on phi_j
++!     
++!     INPUT:
++!     
++!     p(3)               unit vector
++!     fac                factor of the moment; for nang=1 it includes
++!                        the sign of p with respect to the axis
++!     nang               1: p is parallel to the axis of iang(1)
++!                        2: p is a linear combination of the axes of
++!                           iang(1) and iang(2)
++!     iang(1..nang)      angle nodes: the coordinates of an angle node
++!                        are the axis, its first DOF is the mean
++!                        rotation
++!     
++!     OUTPUT:
++!     
++!     nodeload           node in which the moment M (not multiplied by
++!                        fac) is to be applied in direction 1
++!     
++      implicit none
++!     
++      character*20 labmpc(*)
++!     
++      integer nang,iang(*),nodeload,ipompc(*),nodempc(3,*),nmpc,nmpc_,
++     &     mpcfree,ikmpc(*),ilmpc(*),nk,nk_,mi(*),i,j,k,idof,id,
++     &     node(3),mpcfreeold
++!     
++      real*8 p(3),fac,coefmpc(*),co(3,*),vold(0:mi(2),*),c(3),b1,b2,g,
++     &     dd
++!     
++      nk=nk+1
++      if(nk.gt.nk_) then
++        write(*,*) '*ERROR in meanrotforc: increase nk_'
++        call exit(201)
++      endif
++      nmpc=nmpc+1
++      if(nmpc.gt.nmpc_) then
++        write(*,*) '*ERROR in meanrotforc: increase nmpc_'
++        call exit(201)
++      endif
++      nodeload=nk
++!     
++      node(1)=nodeload
++      c(1)=1.d0
++      node(2)=iang(1)
++      if(nang.eq.1) then
++        c(2)=-fac
++      else
++!     
++!     components of p in the (not necessarily orthogonal) basis of the
++!     two axes
++!     
++        b1=0.d0
++        b2=0.d0
++        g=0.d0
++        do i=1,3
++          b1=b1+p(i)*co(i,iang(1))
++          b2=b2+p(i)*co(i,iang(2))
++          g=g+co(i,iang(1))*co(i,iang(2))
++        enddo
++        dd=1.d0-g*g
++        c(2)=-fac*(b1-g*b2)/dd
++        node(3)=iang(2)
++        c(3)=-fac*(b2-g*b1)/dd
++      endif
++!     
++!     coordinates (not used in the calculation) and start value
++!     
++      vold(1,nodeload)=0.d0
++      do i=1,3
++        co(i,nodeload)=p(i)
++      enddo
++      do k=2,nang+1
++        vold(1,nodeload)=vold(1,nodeload)-c(k)*vold(1,node(k))
++      enddo
++!     
++      idof=8*(nodeload-1)+1
++      call nident(ikmpc,idof,nmpc-1,id)
++      do j=nmpc,id+2,-1
++        ikmpc(j)=ikmpc(j-1)
++        ilmpc(j)=ilmpc(j-1)
++      enddo
++      ikmpc(id+1)=idof
++      ilmpc(id+1)=nmpc
++      labmpc(nmpc)='                    '
++      ipompc(nmpc)=mpcfree
++!     
++      do k=1,nang+1
++        nodempc(1,mpcfree)=node(k)
++        nodempc(2,mpcfree)=1
++        coefmpc(mpcfree)=c(k)
++        mpcfreeold=mpcfree
++        mpcfree=nodempc(3,mpcfree)
++        if(mpcfree.eq.0) then
++          write(*,*) '*ERROR in meanrotforc: increase memmpc_'
++          call exit(201)
++        endif
++      enddo
++      nodempc(3,mpcfreeold)=0
++!     
++      return
++      end
+diff --git a/src/meanrotnodes.f b/src/meanrotnodes.f
+new file mode 100644
+index 0000000..d1f954f
+--- /dev/null
++++ b/src/meanrotnodes.f
+@@ -0,0 +1,98 @@
++!     
++!     CalculiX - A 3-dimensional finite element program
++!     Copyright (C) 1998-2026 Guido Dhondt
++!     
++!     This program is free software; you can redistribute it and/or
++!     modify it under the terms of the GNU General Public License as
++!     published by the Free Software Foundation(version 2);
++!     
++!     
++!     This program is distributed in the hope that it will be useful,
++!     but WITHOUT ANY WARRANTY; without even the implied warranty of 
++!     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the 
++!     GNU General Public License for more details.
++!     
++!     You should have received a copy of the GNU General Public License
++!     along with this program; if not, write to the Free Software
++!     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++!     
++      subroutine meanrotnodes(nodesec,nsec,ipompc,nodempc,nmpc,ikmpc,
++     &     ilmpc,labmpc,nang,iang)
++!     
++!     looks for the mean rotation MPC's which were already generated
++!     (in this step or in a previous one) for the section of a beam
++!     or shell
++!     
++!     INPUT:
++!     
++!     nodesec(1..nsec)   nodes of the expanded section
++!     
++!     OUTPUT:
++!     
++!     nang               number of angle nodes (at most 3)
++!     iang(1..nang)      angle nodes: the coordinates of an angle node
++!                        are the rotation axis, its first DOF is the
++!                        mean rotation. This DOF is not the dependent
++!                        DOF of any MPC, i.e. it can be prescribed
++!     
++      implicit none
++!     
++      character*20 labmpc(*)
++!     
++      integer nodesec(*),nsec,ipompc(*),nodempc(3,*),nmpc,ikmpc(*),
++     &     ilmpc(*),nang,iang(3),i,j,k,idof,id,index,node,n,
++     &     list(100)
++!     
++!     candidates: the number of the angle node was stored in the
++!     label of the MPC by usermpc.f (it cannot be derived from the
++!     terms, since cascade.c replaces and reorders them)
++!     
++      n=0
++      do i=1,nsec
++        do j=1,3
++          idof=8*(nodesec(i)-1)+j
++          call nident(ikmpc,idof,nmpc,id)
++          if(id.eq.0) cycle
++          if(ikmpc(id).ne.idof) cycle
++          if(labmpc(ilmpc(id))(1:9).ne.'MEANROTBS') cycle
++          n=n+1
++          read(labmpc(ilmpc(id))(10:20),'(i11)') list(n)
++        enddo
++      enddo
++!     
++!     if a mean rotation is the dependent term of an equation
++!     generated by meanroteq.f, it is replaced by the other mean
++!     rotations in that equation
++!     
++      nang=0
++      i=0
++      do
++        i=i+1
++        if(i.gt.n) exit
++        node=list(i)
++        idof=8*(node-1)+1
++        call nident(ikmpc,idof,nmpc,id)
++        if(id.gt.0) then
++          if(ikmpc(id).eq.idof) then
++            index=nodempc(3,ipompc(ilmpc(id)))
++            do
++              if(index.eq.0) exit
++              do k=1,n
++                if(list(k).eq.nodempc(1,index)) exit
++              enddo
++              if((k.gt.n).and.(n.lt.100)) then
++                n=n+1
++                list(n)=nodempc(1,index)
++              endif
++              index=nodempc(3,index)
++            enddo
++            cycle
++          endif
++        endif
++        if(nang.eq.3) exit
++        nang=nang+1
++        iang(nang)=node
++      enddo
++!     
++      return
++      end
+diff --git a/src/restarts.f b/src/restarts.f
+index 645a35a..c5b5b36 100644
+--- a/src/restarts.f
++++ b/src/restarts.f
+@@ -145,6 +145,25 @@
+      &       islavsurf,pslavsurf,clearini,irstrt,vel,nef,velo,veloo,
+      &       ne2boun,heading,network,nfc,ndc,coeffc,ikdc,edc,xmodal,
+      &       ndmat_,ndmcon,dmcon,dam)
++!     
++!     the angle node of a mean rotation MPC of a beam or shell is stored
++!     in its label (cf. usermpc.f). Without it rotations and moments
++!     cannot be changed correctly in the steps to come
++!     
++        do i=1,nmpc
++          if((labmpc(i)(1:9).eq.'MEANROTBS').and.
++     &         (labmpc(i)(10:20).eq.' ')) then
++            write(*,*) '*ERROR in restarts: the restart file contains'
++            write(*,*) '       a truss, or a rotation or moment in a'
++            write(*,*) '       beam or shell node, and was written by'
++            write(*,*) '       a version of CalculiX which did not'
++            write(*,*) '       store the angle node. Please repeat the'
++            write(*,*) '       calculation'
++            write(*,*) '       which wrote the restart file with the'
++            write(*,*) '       present version.'
++            call exit(201)
++          endif
++        enddo
+       endif
+ !     
+       call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
+diff --git a/src/usermpc.f b/src/usermpc.f
+index 2fa7beb..cf8eba6 100644
+--- a/src/usermpc.f
++++ b/src/usermpc.f
+@@ -289,6 +289,14 @@ c               if(c1.lt.1.d-20) then
+             enddo
+             coefmpc(index)=-nkn
+ !
++!           beams and shells: storing the angle node in the label; it
++!           is needed if the rotation is prescribed or loaded again in
++!           a later step (cf. meanrotnodes.f)
++!
++            if(label(8:9).eq.'BS') then
++               write(labmpc(nmpc)(10:20),'(i11)') nodevector
++            endif
++!
+ !     assigning the degrees of freedom
+ !
+             j=0
+diff --git a/test/beamopnew.dat.ref b/test/beamopnew.dat.ref
+new file mode 100644
+index 0000000..5e7911a
+--- /dev/null
++++ b/test/beamopnew.dat.ref
+@@ -0,0 +1,72 @@
++
++                        S T E P       1
++
++
++                                INCREMENT     1
++
++
++ displacements (vx,vy,vz) for set NALL and time  0.1000000E+01
++
++         1  0.000000E+00 -3.081488E-33  0.000000E+00
++         2 -4.878910E-18  1.250000E-03 -4.822168E-16
++         3 -9.947555E-18  2.500000E-03 -1.862458E-15
++         4 -1.436568E-17  3.750000E-03 -4.070378E-15
++         5 -2.009840E-17  5.000000E-03 -6.952236E-15
++         6 -2.607506E-17  6.250000E-03 -1.032903E-14
++         7 -2.821636E-17  7.500000E-03 -1.404592E-14
++         8 -2.461139E-17  8.750000E-03 -1.799474E-14
++         9 -2.564138E-17  1.000000E-02 -2.201732E-14
++
++                        S T E P       2
++
++
++                                INCREMENT     1
++
++
++ displacements (vx,vy,vz) for set NALL and time  0.2000000E+01
++
++         1  0.000000E+00 -6.162976E-33  0.000000E+00
++         2 -9.757820E-18  2.500000E-03 -9.644337E-16
++         3 -1.989511E-17  5.000000E-03 -3.724916E-15
++         4 -2.873136E-17  7.500000E-03 -8.140756E-15
++         5 -4.019680E-17  1.000000E-02 -1.390447E-14
++         6 -5.215012E-17  1.250000E-02 -2.065806E-14
++         7 -5.643272E-17  1.500000E-02 -2.809184E-14
++         8 -4.922278E-17  1.750000E-02 -3.598949E-14
++         9 -5.128276E-17  2.000000E-02 -4.403464E-14
++
++                        S T E P       3
++
++
++                                INCREMENT     1
++
++
++ displacements (vx,vy,vz) for set NALL and time  0.3000000E+01
++
++         1  5.421011E-20  1.694818E-32  0.000000E+00
++         2 -6.993104E-18  3.750000E-03  5.858564E-16
++         3 -1.555830E-17  7.500000E-03  2.045392E-15
++         4 -2.065405E-17  1.125000E-02  3.966971E-15
++         5 -2.921925E-17  1.500000E-02  6.010460E-15
++         6 -3.865181E-17  1.875000E-02  7.897086E-15
++         7 -3.843497E-17  2.250000E-02  9.546275E-15
++         8 -2.602085E-17  2.625000E-02  1.100419E-14
++         9 -2.016616E-17  3.000000E-02  1.234538E-14
++
++                        S T E P       4
++
++
++                                INCREMENT     1
++
++
++ displacements (vx,vy,vz) for set NALL and time  0.4000000E+01
++
++         1  0.000000E+00 -1.232595E-32  0.000000E+00
++         2 -1.951564E-17  5.000000E-03 -1.928867E-15
++         3 -3.979022E-17  1.000000E-02 -7.449832E-15
++         4 -5.746272E-17  1.500000E-02 -1.628151E-14
++         5 -8.039359E-17  2.000000E-02 -2.780895E-14
++         6 -1.043002E-16  2.500000E-02 -4.131613E-14
++         7 -1.128654E-16  3.000000E-02 -5.618369E-14
++         8 -9.844556E-17  3.500000E-02 -7.197897E-14
++         9 -1.025655E-16  4.000000E-02 -8.806929E-14
+diff --git a/test/beamopnew.inp b/test/beamopnew.inp
+new file mode 100644
+index 0000000..4fb0a4c
+--- /dev/null
++++ b/test/beamopnew.inp
+@@ -0,0 +1,54 @@
++** B32; rotation at node 1: 0.001, 0.002 (changed), 0.003 (OP=NEW), 0.004 (changed); tip U2 = 10 times that
++*NODE, NSET=NALL
++1, 0, 0., 0.
++2, 1.25, 0., 0.
++3, 2.5, 0., 0.
++4, 3.75, 0., 0.
++5, 5, 0., 0.
++6, 6.25, 0., 0.
++7, 7.5, 0., 0.
++8, 8.75, 0., 0.
++9, 10, 0., 0.
++*ELEMENT, TYPE=B32, ELSET=E
++1, 1, 2, 3
++2, 3, 4, 5
++3, 5, 6, 7
++4, 7, 8, 9
++*BEAM SECTION, ELSET=E, MATERIAL=M, SECTION=RECT
++1., 0.8
++0., 0., 1.
++*MATERIAL, NAME=M
++*ELASTIC
++210000., 0.3
++*DENSITY
++7.8e-9
++*STEP
++*STATIC
++*BOUNDARY
++1, 1, 5
++1, 6, 6, 0.001
++*NODE PRINT, NSET=NALL
++U
++*END STEP
++*STEP
++*STATIC
++*BOUNDARY
++1, 6, 6, 0.002
++*NODE PRINT, NSET=NALL
++U
++*END STEP
++*STEP
++*STATIC
++*BOUNDARY, OP=NEW
++1, 1, 5
++1, 6, 6, 0.003
++*NODE PRINT, NSET=NALL
++U
++*END STEP
++*STEP
++*STATIC
++*BOUNDARY
++1, 6, 6, 0.004
++*NODE PRINT, NSET=NALL
++U
++*END STEP
+diff --git a/test/shellobmom.dat.ref b/test/shellobmom.dat.ref
+new file mode 100644
+index 0000000..070f0aa
+--- /dev/null
++++ b/test/shellobmom.dat.ref
+@@ -0,0 +1,40 @@
++
++                        S T E P       1
++
++
++                                INCREMENT     1
++
++
++ displacements (vx,vy,vz) for set MT and time  0.1000000E+01
++
++        32  1.618931E-15  9.637222E-03 -1.669216E-02
++
++                        S T E P       2
++
++
++                                INCREMENT     1
++
++
++ displacements (vx,vy,vz) for set MT and time  0.2000000E+01
++
++        32  3.237861E-15  1.927444E-02 -3.338432E-02
++
++                        S T E P       3
++
++
++                                INCREMENT     1
++
++
++ displacements (vx,vy,vz) for set MT and time  0.3000000E+01
++
++        32  2.261646E-15  1.520128E-02 -2.632938E-02
++
++                        S T E P       4
++
++
++                                INCREMENT     1
++
++
++ displacements (vx,vy,vz) for set MT and time  0.4000000E+01
++
++        32  1.618931E-15  9.637222E-03 -1.669216E-02
+diff --git a/test/shellobmom.inp b/test/shellobmom.inp
+new file mode 100644
+index 0000000..d0b01d7
+--- /dev/null
++++ b/test/shellobmom.inp
+@@ -0,0 +1,84 @@
++** S8 strip turned 30 degrees about x; moments oblique to the shell in node 32: only the projection M*cos30 (about y)
++** and M*sin30 (about z) acts. Step 1: My=1 (U=u1); step 2: My=2 (2*u1); step 3: My=Mz=1 (same projection,
++** (1+tan30)*u1); step 4: Mz=0 (u1)
++*NODE, NSET=NALL
++1, 0, 0, 0
++2, 0, 0.433012701892, 0.25
++3, 0, 0.866025403784, 0.5
++4, 1, 0, 0
++6, 1, 0.866025403784, 0.5
++7, 2, 0, 0
++8, 2, 0.433012701892, 0.25
++9, 2, 0.866025403784, 0.5
++10, 3, 0, 0
++12, 3, 0.866025403784, 0.5
++13, 4, 0, 0
++14, 4, 0.433012701892, 0.25
++15, 4, 0.866025403784, 0.5
++16, 5, 0, 0
++18, 5, 0.866025403784, 0.5
++19, 6, 0, 0
++20, 6, 0.433012701892, 0.25
++21, 6, 0.866025403784, 0.5
++22, 7, 0, 0
++24, 7, 0.866025403784, 0.5
++25, 8, 0, 0
++26, 8, 0.433012701892, 0.25
++27, 8, 0.866025403784, 0.5
++28, 9, 0, 0
++30, 9, 0.866025403784, 0.5
++31, 10, 0, 0
++32, 10, 0.433012701892, 0.25
++33, 10, 0.866025403784, 0.5
++*ELEMENT, TYPE=S8, ELSET=E
++1, 1, 7, 9, 3, 4, 8, 6, 2
++2, 7, 13, 15, 9, 10, 14, 12, 8
++3, 13, 19, 21, 15, 16, 20, 18, 14
++4, 19, 25, 27, 21, 22, 26, 24, 20
++5, 25, 31, 33, 27, 28, 32, 30, 26
++*NSET, NSET=NA
++1, 2, 3
++*NSET, NSET=NB
++31, 32, 33
++*NSET, NSET=MT
++32
++*SHELL SECTION, ELSET=E, MATERIAL=M
++0.5
++*MATERIAL, NAME=M
++*ELASTIC
++210000., 0.3
++*DENSITY
++7.8e-9
++*STEP
++*STATIC
++*BOUNDARY
++NA, 1, 6
++*CLOAD
++MT, 5, 1.
++*NODE PRINT, NSET=MT
++U
++*END STEP
++*STEP
++*STATIC
++*CLOAD
++MT, 5, 2.
++*NODE PRINT, NSET=MT
++U
++*END STEP
++*STEP
++*STATIC
++*BOUNDARY, OP=NEW
++NA, 1, 6
++*CLOAD, OP=NEW
++MT, 5, 1.
++MT, 6, 1.
++*NODE PRINT, NSET=MT
++U
++*END STEP
++*STEP
++*STATIC
++*CLOAD
++MT, 6, 0.
++*NODE PRINT, NSET=MT
++U
++*END STEP
+diff --git a/test/shellopnew.dat.ref b/test/shellopnew.dat.ref
+new file mode 100644
+index 0000000..c208173
+--- /dev/null
++++ b/test/shellopnew.dat.ref
+@@ -0,0 +1,74 @@
++
++                        S T E P       1
++
++
++                                INCREMENT     1
++
++
++ displacements (vx,vy,vz) for set NALL and time  0.1000000E+01
++
++         1  0.000000E+00  0.000000E+00  0.000000E+00
++         2  0.000000E+00  0.000000E+00  0.000000E+00
++         3  0.000000E+00  0.000000E+00  0.000000E+00
++         4  1.409056E-15  1.530616E-15  5.462383E-04
++         5 -1.395531E-15  1.528115E-15  5.462383E-04
++         6  2.749455E-15  5.816478E-15  2.206848E-03
++         7  1.301043E-17  5.672982E-15  2.267265E-03
++         8 -2.724085E-15  5.818039E-15  2.206848E-03
++         9  3.894942E-15  1.251893E-14  4.993962E-03
++        10 -3.852333E-15  1.251416E-14  4.993962E-03
++        11  4.854163E-15  2.132186E-14  8.747549E-03
++        12  3.165870E-17  2.125913E-14  8.780808E-03
++        13 -4.793664E-15  2.132496E-14  8.747549E-03
++        14  5.605867E-15  3.176382E-14  1.333082E-02
++        15 -5.521625E-15  3.176453E-14  1.333082E-02
++        16  6.267854E-15  4.360707E-14  1.858623E-02
++        17  4.466913E-17  4.355917E-14  1.861082E-02
++        18 -6.174694E-15  4.361673E-14  1.858623E-02
++        19  6.821583E-15  5.661752E-14  2.439769E-02
++        20 -6.703188E-15  5.662252E-14  2.439769E-02
++        21  7.336525E-15  7.067186E-14  3.061627E-02
++        22  7.383417E-17  7.062400E-14  3.062805E-02
++        23 -7.197693E-15  7.065150E-14  3.061627E-02
++        24  7.720821E-15  8.569533E-14  3.711250E-02
++        25 -7.530760E-15  8.568081E-14  3.711250E-02
++        26  7.921832E-15  1.012387E-13  4.374627E-02
++        27  1.315137E-16  1.012580E-13  4.374755E-02
++        28 -7.675121E-15  1.013155E-13  4.374627E-02
++
++                        S T E P       2
++
++
++                                INCREMENT     1
++
++
++ displacements (vx,vy,vz) for set NALL and time  0.2000000E+01
++
++         1  0.000000E+00  0.000000E+00  0.000000E+00
++         2  0.000000E+00  0.000000E+00  0.000000E+00
++         3  0.000000E+00  0.000000E+00  0.000000E+00
++         4 -6.553653E-13 -7.124383E-13  1.248655E-04
++         5  6.553923E-13 -7.124795E-13  1.248655E-04
++         6 -1.282343E-12 -2.717565E-12  5.044669E-04
++         7  1.464757E-16 -2.649042E-12  5.182775E-04
++         8  1.282191E-12 -2.717396E-12  5.044669E-04
++         9 -1.824508E-12 -5.857659E-12  1.141579E-03
++        10  1.825166E-12 -5.857600E-12  1.141579E-03
++        11 -2.285438E-12 -1.001994E-11  1.999627E-03
++        12  2.258840E-15 -9.989346E-12  2.007231E-03
++        13  2.289783E-12 -1.001936E-11  1.999627E-03
++        14 -2.601603E-12 -1.498221E-11  3.047333E-03
++        15  2.610879E-12 -1.498073E-11  3.047333E-03
++        16 -2.813724E-12 -2.048114E-11  4.248662E-03
++        17  7.349264E-15 -2.046717E-11  4.254277E-03
++        18  2.827794E-12 -2.047759E-11  4.248662E-03
++        19 -2.916051E-12 -2.625367E-11  5.577099E-03
++        20  2.931842E-12 -2.625057E-11  5.577099E-03
++        21 -2.973664E-12 -3.218652E-11  6.998705E-03
++        22  8.859694E-15 -3.218100E-11  7.001433E-03
++        23  2.991766E-12 -3.217721E-11  6.998705E-03
++        24 -2.995846E-12 -3.816942E-11  8.483795E-03
++        25  3.012286E-12 -3.817227E-11  8.483795E-03
++        26 -3.006633E-12 -4.420560E-11  1.000000E-02
++        27  9.205744E-15 -4.420260E-11  1.000000E-02
++        28  3.025094E-12 -4.420531E-11  1.000000E-02
+diff --git a/test/shellopnew.inp b/test/shellopnew.inp
+new file mode 100644
+index 0000000..04d1879
+--- /dev/null
++++ b/test/shellopnew.inp
+@@ -0,0 +1,66 @@
++** S8 strip, clamped at NA; step 1: load; step 2: tip displacement 0.01 prescribed
++*NODE, NSET=NALL
++1, 0, 0, 0
++2, 0, 0.5, 0
++3, 0, 1, 0
++4, 1, 0, 0
++5, 1, 1, 0
++6, 2, 0, 0
++7, 2, 0.5, 0
++8, 2, 1, 0
++9, 3, 0, 0
++10, 3, 1, 0
++11, 4, 0, 0
++12, 4, 0.5, 0
++13, 4, 1, 0
++14, 5, 0, 0
++15, 5, 1, 0
++16, 6, 0, 0
++17, 6, 0.5, 0
++18, 6, 1, 0
++19, 7, 0, 0
++20, 7, 1, 0
++21, 8, 0, 0
++22, 8, 0.5, 0
++23, 8, 1, 0
++24, 9, 0, 0
++25, 9, 1, 0
++26, 10, 0, 0
++27, 10, 0.5, 0
++28, 10, 1, 0
++*ELEMENT, TYPE=S8, ELSET=E
++1, 1, 6, 8, 3, 4, 7, 5, 2
++2, 6, 11, 13, 8, 9, 12, 10, 7
++3, 11, 16, 18, 13, 14, 17, 15, 12
++4, 16, 21, 23, 18, 19, 22, 20, 17
++5, 21, 26, 28, 23, 24, 27, 25, 22
++*NSET, NSET=NA
++1, 2, 3
++*NSET, NSET=NB
++26, 27, 28
++*SHELL SECTION, ELSET=E, MATERIAL=M
++0.5
++*MATERIAL, NAME=M
++*ELASTIC
++210000., 0.3
++*DENSITY
++7.8e-9
++*STEP
++*STATIC
++*BOUNDARY
++NA, 1, 6
++*CLOAD
++NB, 3, 0.1
++*NODE PRINT, NSET=NALL
++U
++*END STEP
++*STEP
++*STATIC
++*BOUNDARY, OP=NEW
++NA, 1, 6
++NB, 3, 3, 0.01
++*CLOAD, OP=NEW
++NB, 3, 0.
++*NODE PRINT, NSET=NALL
++U
++*END STEP

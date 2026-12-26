@@ -1,0 +1,29 @@
+** #306: one free CPS4 element, total force F=1 in x, implicit *DYNAMIC
+** by hand at t = 0.1: m = 2*2*0.1*rho, U1 = F*t^2/(2m) = 0.0125, kinetic energy 0.0125; half the mass yields 0.025
+*NODE, NSET=N
+1, -1, -1, 0
+2, 1, -1, 0
+3, 1, 1, 0
+4, -1, 1, 0
+*ELEMENT, TYPE=CPS4, ELSET=E
+1, 1, 2, 3, 4
+*MATERIAL, NAME=M
+*ELASTIC
+1000, 0.
+*DENSITY
+1
+*SOLID SECTION, ELSET=E, MATERIAL=M
+0.1
+*STEP, NLGEOM, INC=1000000
+*DYNAMIC, DIRECT
+1.E-3, 0.1
+*CLOAD
+1, 1, 0.25
+2, 1, 0.25
+3, 1, 0.25
+4, 1, 0.25
+*NODE PRINT, NSET=N, FREQUENCY=1000000
+U
+*EL PRINT, ELSET=E, FREQUENCY=1000000, TOTALS=ONLY
+ELSE, ELKE
+*END STEP

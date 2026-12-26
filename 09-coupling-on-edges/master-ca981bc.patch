@@ -1,0 +1,1411 @@
+From: east_electric <opensource@eastelectric.ro>
+Subject: [PATCH] *COUPLING on facial surfaces of shells and of plane or axisymmetric elements (#207)
+
+A facial surface on the edge of a 2D element was taken over from the
+expanded element: the wrong nodes were coupled and the force of a
+*DISTRIBUTING coupling could be lost without any message. The edge is now
+identified from the user element, and the forces are distributed over the
+nodes of the user such that
+
+  sum F_i = F ,   sum r_i x F_i = M   (r_i from the reference node).
+
+The patch does not depend on other patches.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+diff --git a/src/Makefile.inc b/src/Makefile.inc
+index c8e0e12..c9d18c6 100644
+--- a/src/Makefile.inc
++++ b/src/Makefile.inc
+@@ -281,6 +281,7 @@ e_c3d_v2rhs.f \
+ e_corio.f \
+ e_damp.f \
+ edgedivide.f \
++edgenormals.f \
+ edg.f \
+ effectivemodalmass.f \
+ eigsymd.f \
+@@ -319,6 +320,8 @@ extrapolate_u1.f \
+ extrapolate_us3.f \
+ extrapolate_us45.f \
+ extsurface.f \
++face2darea.f \
++face2dnodes.f \
+ faceinfo.f \
+ fcrit.f \
+ feasibledirections.f \
+@@ -541,6 +544,7 @@ matvec.f \
+ matvec_struct.f \
+ maxdesvardisp.f \
+ mechmodel.f \
++membranemoments.f \
+ membranesections.f \
+ merge_ikactmech1.f \
+ meshquality.f \
+@@ -802,6 +806,7 @@ shape8humass.f \
+ shape8q.f \
+ shape8qtilde.f \
+ shape8qtilde_lin.f \
++shellnormal.f \
+ shellsections.f \
+ sigini.f \
+ skip.f \
+diff --git a/src/allocation.f b/src/allocation.f
+index 1cebbc5..da8b257 100644
+--- a/src/allocation.f
++++ b/src/allocation.f
+@@ -679,9 +679,11 @@ c        itranslation=0
+ !
+ !       number of force prescriptions nfc_
+ !       number of forces nforc_
++!       (3 forces per node; shell edges: also 3 moments per node;
++!       membrane edges: also 3 moments in the reference node)
+ !
+-        nfc_=nfc_+3*numnodes
+-        nforc_=nforc_+3*numnodes
++        nfc_=nfc_+6*numnodes+3
++        nforc_=nforc_+6*numnodes+3
+         ndc_=ndc_+3
+ !            
+         do
+diff --git a/src/calinput.f b/src/calinput.f
+index c4b167b..421fc14 100644
+--- a/src/calinput.f
++++ b/src/calinput.f
+@@ -487,7 +487,7 @@
+      &       inl,ipoinp,inp,ipoinpc,norien,orname,orab,irstrt,ipkon,
+      &       kon,lakon,istep,ics,dcs,nk_,nboun_,nodeboun,ndirboun,
+      &       typeboun,ilboun,ier,nfc,nfc_,coeffc,ikdc,ndc,ndc_,
+-     &       edc)
++     &       edc,mi,thicke,thickn,rig,ne,iponor,xnor)
+ !     
+       elseif(textpart(1)(1:17).eq.'*CRACKPROPAGATION') then
+         call crackpropagations(inpc,textpart,nmethod,iperturb,isolver,
+@@ -1302,6 +1302,11 @@ c
+       enddo
+       ipoinp(1,nentries)=1
+ !     
++!     moments about straight membrane edges (*DISTRIBUTING)
++!     
++      call membranemoments(co,ndc,ikdc,edc,coeffc,nforc,xforc,ikforc,
++     &     ilforc)
++!     
+ !     expanding the 1-D and 2-D elements to volume elements
+ !     treating the incompressibility constraint
+ !     
+diff --git a/src/cloaddistributing.f b/src/cloaddistributing.f
+index c6e540a..d9c1d8f 100644
+--- a/src/cloaddistributing.f
++++ b/src/cloaddistributing.f
+@@ -34,12 +34,14 @@
+      &     iamforc(*),iamplitude,nam,ntrans,inotr(2,*),irefm3,ier,
+      &     ikforc(*),ilforc(*),idof,id,isector,idefforc(*),ipompc(*),
+      &     nodempc(3,*),nmpc,ikmpc(*),ilmpc(*),istart,
+-     &     iend,iorien,node,idir
++     &     iend,iorien,node,idir,idm
+ !     
+       real*8 xforc(*),val,trab(7,*),co(3,*),orab(7,*),edc(12,*),
+      &     coeffc(0:6,*),forcval,skl(3,3),xfor(6),e1(3),e2(3),e3(3)
+ !
+ !     applicable distributing coefficients in field coeffc
++!     (coeffc(0,*)=10*node+dof+0.5; dof 1-3: force, 4-6: moment,
++!     7-9: moment about a straight membrane edge, cf. couplings.f)
+ !
+       istart=int(edc(1,id))
+       iend=int(edc(2,id))
+@@ -94,6 +96,10 @@
+             endif
+           endif
+           idir=int(idof)-10*node
++!
++!           moment which stays in the reference node (couplings.f)
++!
++          if(idir.gt.6) idir=idir-3
+           if(iref.le.3) then
+ !
+ !           force: local e1-e2-e3 surface coordinate system applies
+@@ -101,7 +107,16 @@
+             forcval=val*(e1(iref)*coeffc(1,j)+
+      &                   e2(iref)*coeffc(2,j)+
+      &                   e3(iref)*coeffc(3,j))
+-!          
++!
++!           shell edges: a zero moment does not have to be stored,
++!           unless it replaces a moment from a previous step
++!
++            if((idir.gt.3).and.(forcval.eq.0.d0)) then
++              call nident(ikforc,8*(node-1)+idir,nforc,idm)
++              if(idm.eq.0) cycle
++              if(ikforc(idm).ne.8*(node-1)+idir) cycle
++            endif
++!
+             call forcadd(node,idir,forcval,nodeforc,ndirforc,xforc,
+      &           nforc,nforc_,iamforc,iamplitude,nam,ntrans,trab,inotr,
+      &           co,ikforc,ilforc,isector,add,user,idefforc,ipompc,
+@@ -114,7 +129,16 @@
+             forcval=val*(e1(irefm3)*coeffc(4,j)+
+      &                   e2(irefm3)*coeffc(5,j)+
+      &                   e3(irefm3)*coeffc(6,j))
+-!          
++!
++!           shell edges: a zero moment does not have to be stored,
++!           unless it replaces a moment from a previous step
++!
++            if((idir.gt.3).and.(forcval.eq.0.d0)) then
++              call nident(ikforc,8*(node-1)+idir,nforc,idm)
++              if(idm.eq.0) cycle
++              if(ikforc(idm).ne.8*(node-1)+idir) cycle
++            endif
++!
+             call forcadd(node,idir,forcval,nodeforc,ndirforc,xforc,
+      &           nforc,nforc_,iamforc,iamplitude,nam,ntrans,trab,inotr,
+      &           co,ikforc,ilforc,isector,add,user,idefforc,ipompc,
+@@ -161,10 +185,23 @@ c          xfor(3)=val*skl(3,iref)
+               endif
+             endif
+             idir=int(idof)-10*node
++!
++!           moment which stays in the reference node (couplings.f)
++!
++            if(idir.gt.6) idir=idir-3
+             forcval=xfor(1)*coeffc(1,j)
+      &             +xfor(2)*coeffc(2,j)
+      &             +xfor(3)*coeffc(3,j)
+-!     
++!
++!           shell edges: a zero moment does not have to be stored,
++!           unless it replaces a moment from a previous step
++!
++            if((idir.gt.3).and.(forcval.eq.0.d0)) then
++              call nident(ikforc,8*(node-1)+idir,nforc,idm)
++              if(idm.eq.0) cycle
++              if(ikforc(idm).ne.8*(node-1)+idir) cycle
++            endif
++!
+             call forcadd(node,idir,forcval,nodeforc,ndirforc,xforc,
+      &           nforc,nforc_,iamforc,iamplitude,nam,ntrans,trab,inotr,
+      &           co,ikforc,ilforc,isector,add,user,idefforc,ipompc,
+@@ -202,10 +239,23 @@ c          xfor(3)=val*skl(3,iref)
+               endif
+             endif
+             idir=int(idof)-10*node
++!
++!           moment which stays in the reference node (couplings.f)
++!
++            if(idir.gt.6) idir=idir-3
+             forcval=xfor(4)*coeffc(4,j)
+      &             +xfor(5)*coeffc(5,j)
+      &             +xfor(6)*coeffc(6,j)
+-!     
++!
++!           shell edges: a zero moment does not have to be stored,
++!           unless it replaces a moment from a previous step
++!
++            if((idir.gt.3).and.(forcval.eq.0.d0)) then
++              call nident(ikforc,8*(node-1)+idir,nforc,idm)
++              if(idm.eq.0) cycle
++              if(ikforc(idm).ne.8*(node-1)+idir) cycle
++            endif
++!
+             call forcadd(node,idir,forcval,nodeforc,ndirforc,xforc,
+      &           nforc,nforc_,iamforc,iamplitude,nam,ntrans,trab,inotr,
+      &           co,ikforc,ilforc,isector,add,user,idefforc,ipompc,
+diff --git a/src/couplings.f b/src/couplings.f
+index ae31f9b..f11d6bd 100644
+--- a/src/couplings.f
++++ b/src/couplings.f
+@@ -22,14 +22,15 @@
+      &     inl,ipoinp,inp,ipoinpc,norien,orname,orab,irstrt,ipkon,
+      &     kon,lakon,istep,ics,dcs,nk_,nboun_,nodeboun,ndirboun,
+      &     typeboun,ilboun,ier,nfc,nfc_,coeffc,ikdc,ndc,ndc_,
+-     &     edc)
++     &     edc,mi,thicke,thickn,rig,ne,iponor,xnor)
+ !     
+ !     reading the input deck: *COUPLING in combination with
+ !     *KINEMATIC or *DISTRIBUTING
+ !     
+       implicit none
+ !
+-      logical cyclicsymmetry
++      logical cyclicsymmetry,face2d,axisymmetric,shelledge,
++     &     membraneedge,membraneline
+ !     
+       character*1 inpc(*),surfkind,typeboun(*)
+       character*8 lakon(*)
+@@ -47,13 +48,17 @@
+      &     kon(*),istep,nelem,ics(2,*),nodef(8),nboun_,nodeboun(*),
+      &     npt,mint,mpcfreeold,id,idof,iflag,nk_,l,ndirboun(*),
+      &     irotnode_kin,idupnode,ier,nopes,nfcstart,nfc,ikdc(*),ndc,
+-     &     nfc_,ndc_,ilboun(*),matz,ierrs
++     &     nfc_,ndc_,ilboun(*),matz,ierrs,mi(*),iloc(8),rig(*),
++     &     ne,iponor(2,*)
+ !     
+       real*8 coefmpc(*),co(3,*),orab(7,*),dcs(*),areanodal(8),xl2(3,8),
+      &     shp2(7,8),xsj2(3),xsj,xi,et,weight,xs2(3,2),area,sum1,sum2,
+      &     pcg(3),cg(3),sum3,coeffc(0:6,*),dd,r(3),e1(3),e2(3),s(3,3),
+      &     e3(3),rp1(3),rp2(3),rp3(3),edc(12,*),w(3),z(3,3),fv1(3),
+-     &     fv2(3),pcl(3)
++     &     fv2(3),pcl(3),thicke(mi(3),*),thickn(2,*),t(8),xn(3,8),
++     &     st(3,3),trace,vm(3,6),e(3,3),sume(3),xnor(*),wi,xmax,tol
++!
++      real*8,dimension(:,:),allocatable::xnode
+ !     
+       include "gauss.f"
+ !     
+@@ -238,7 +243,26 @@
+               jface=iface-nelem*10
+               indexe=ipkon(nelem)
+ !     
+-              if(lakon(nelem)(4:5).eq.'20') then
++!     1D/2D elements are not yet expanded: they have their own topology
++!     
++              call face2dnodes(lakon(nelem),kon(indexe+1),jface,nopes,
++     &             nodef,iloc)
++              face2d=(nopes.gt.0)
++!     
++              if(face2d) then
++                continue
++              elseif((lakon(nelem)(2:3).ne.'3D').or.
++     &           (lakon(nelem)(1:1).eq.'M').or.
++     &           (lakon(nelem)(1:1).eq.'T')) then
++                write(*,*) '*ERROR reading *KINEMATIC: face'
++                write(*,*) '       ',jface,' of element ',nelem
++                write(*,*) '       with label ',lakon(nelem)
++                write(*,*) '       cannot be used in a coupling;'
++                write(*,*) '       please use a nodal surface'
++                write(*,*) '  '
++                ier=1
++                return
++              elseif(lakon(nelem)(4:5).eq.'20') then
+                 nopes=8
+               elseif(lakon(nelem)(4:4).eq.'2') then
+                 nopes=9
+@@ -250,14 +274,18 @@
+                 nopes=3
+               endif
+ !     
+-              if(lakon(nelem)(4:4).eq.'6') then
++              if(face2d) then
++                continue
++              elseif(lakon(nelem)(4:4).eq.'6') then
+                 if(jface.le.2) then
+                   nopes=3
+                 else
+                   nopes=4
+                 endif
+               endif
+-              if(lakon(nelem)(4:5).eq.'15') then
++              if(face2d) then
++                continue
++              elseif(lakon(nelem)(4:5).eq.'15') then
+                 if(jface.le.2) then
+                   nopes=6
+                 else
+@@ -273,7 +301,9 @@
+ !     
+             do m=1,nopes
+               if(surfkind.eq.'T') then
+-                if((lakon(nelem)(4:4).eq.'2').or.
++                if(face2d) then
++                  node=nodef(m)
++                elseif((lakon(nelem)(4:4).eq.'2').or.
+      &               (lakon(nelem)(4:4).eq.'8')) then
+                   node=kon(indexe+ifaceq(m,jface))
+                 elseif((lakon(nelem)(4:4).eq.'4').or.
+@@ -525,6 +555,14 @@
+ !     
+         npt=0
+         area=0.d0
++        axisymmetric=.false.
++        shelledge=.false.
++        membraneedge=.false.
++        do i=1,3
++          do j=1,3
++            st(i,j)=0.d0
++          enddo
++        enddo
+ !     
+ !     catalogueing the nodes belonging to the surface (ics(1,*))
+ !     catalogueing the area (dcs(*))
+@@ -541,7 +579,31 @@
+ !     nodes: #nodes in the face
+ !     the nodes are stored in nodef(*)
+ !     
+-          if(lakon(nelem)(4:4).eq.'2') then
++!     1D/2D elements are not yet expanded: they have their own topology
++!     
++          call face2dnodes(lakon(nelem),kon(indexe+1),jface,nopes,
++     &         nodef,iloc)
++          face2d=(nopes.gt.0)
++!     
++          if(face2d) then
++            nface=0
++            if(jface.gt.2) then
++              if(lakon(nelem)(1:2).eq.'CA') axisymmetric=.true.
++              if(lakon(nelem)(1:1).eq.'S') shelledge=.true.
++              if(lakon(nelem)(1:1).eq.'M') membraneedge=.true.
++            endif
++          elseif((lakon(nelem)(2:3).ne.'3D').or.
++     &           (lakon(nelem)(1:1).eq.'M').or.
++     &           (lakon(nelem)(1:1).eq.'T')) then
++            write(*,*) '*ERROR reading *DISTRIBUTING: face'
++            write(*,*) '       ',jface,' of element ',nelem
++            write(*,*) '       with label ',lakon(nelem)
++            write(*,*) '       cannot be used in a coupling;'
++            write(*,*) '       please use a nodal surface'
++            write(*,*) '  '
++            ier=1
++            return
++          elseif(lakon(nelem)(4:4).eq.'2') then
+             nopes=8
+             nface=6
+           elseif(lakon(nelem)(3:4).eq.'D8') then
+@@ -654,6 +716,21 @@
+               xl2(j,i)=co(j,nodef(i))
+             enddo
+           enddo
++!     
++          if(face2d) then
++            mint=0
++!
++!           npt=0: only the areas are needed. Field xnode is not used
++!           then, so xn is passed in its place
++!
++            call face2darea(lakon(nelem),kon(indexe+1),jface,co,
++     &           thicke(1,indexe+1),thickn,mi,nopes,nodef,iloc,
++     &           areanodal,t,xn,0,ics,xn,ier)
++            if(ier.ne.0) return
++            do i=1,nopes
++              area=area+areanodal(i)
++            enddo
++          endif
+ !     
+           do m=1,mint
+             if((lakon(nelem)(3:5).eq.'D8R').or.
+@@ -722,6 +799,37 @@
+           dcs(i)=dcs(i)/area
+         enddo
+ !     
++!       a shell edge is a strip with height t in the direction n in
++!       which the shell will be expanded; st is the part of the second
++!       moment of area due to the height. A membrane has no bending
++!       stiffness: its height cannot carry a moment
++!     
++        if(shelledge) then
++          allocate(xnode(3,npt))
++          call edgenormals(co,ne,ipkon,kon,lakon,iponor,xnor,npt,ics,
++     &         xnode)
++          do m=istartset(jsurf),iendset(jsurf)
++            nelem=int(ialset(m)/10)
++            jface=ialset(m)-nelem*10
++            if((lakon(nelem)(1:1).ne.'S').or.(jface.le.2)) cycle
++            indexe=ipkon(nelem)
++            call face2dnodes(lakon(nelem),kon(indexe+1),jface,nopes,
++     &           nodef,iloc)
++            call face2darea(lakon(nelem),kon(indexe+1),jface,co,
++     &           thicke(1,indexe+1),thickn,mi,nopes,nodef,iloc,
++     &           areanodal,t,xn,npt,ics,xnode,ier)
++            do i=1,nopes
++              wi=areanodal(i)/area
++              do j=1,3
++                do l=1,3
++                  st(j,l)=st(j,l)+wi*t(i)**2/12.d0*xn(j,i)*xn(l,i)
++                enddo
++              enddo
++            enddo
++          enddo
++        endif
++        trace=st(1,1)+st(2,2)+st(3,3)
++!     
+ !     determining the weighted center of gravity (only if not
+ !     cyclic symmetric)
+ !
+@@ -744,7 +852,7 @@
+ !
+         do j=1,3
+           do i=1,j
+-            s(i,j)=0.d0
++            s(i,j)=st(i,j)
+           enddo
+         enddo
+         do i=1,npt
+@@ -824,11 +932,59 @@ c        write(*,*) e1(1)*e2(1)+e1(2)*e2(2)+e1(3)*e2(3)
+           sum3=sum3+(rp3(1)**2+rp3(2)**2+rp3(3)**2)*dcs(i)
+         enddo
+ !     
++!       contribution of the height of shell edges
++!     
++        do i=1,3
++          do j=1,3
++            sum1=sum1-e1(i)*st(i,j)*e1(j)
++            sum2=sum2-e2(i)*st(i,j)*e2(j)
++            sum3=sum3-e3(i)*st(i,j)*e3(j)
++          enddo
++        enddo
++        sum1=sum1+trace
++        sum2=sum2+trace
++        sum3=sum3+trace
++        dd=sum1+sum2+sum3
++!     
++!       nodes on a straight line: forces in the nodes cannot carry a
++!       moment about this line (e1).
++!       - plane or axisymmetric elements: such a moment does no work
++!       - membranes: such a moment has no counterpart in the structure.
++!         membranemoments.f stops with an error if it does not vanish
++!         once all loads of the step are known.
++!         An edge which is straight up to 0.1 % of its size counts as
++!         straight. In addition, coordinates may have been given with 4
++!         digits only: deviations up to 0.1 % of the largest
++!         coordinate are accepted, but not more than 1 % of the length
++!         of the edge (length**2=6*dd for a straight edge)
++!     
++        membraneline=.false.
++        if((membraneedge).and.(.not.shelledge)) then
++          xmax=0.d0
++          do i=1,npt
++            do j=1,3
++              xmax=max(xmax,dabs(co(j,ics(1,i))))
++            enddo
++          enddo
++          tol=max(1.d-3*dsqrt(dd),
++     &         min(1.d-3*xmax,1.d-2*dsqrt(6.d0*dd)))
++          membraneline=(sum1.lt.tol**2)
++        endif
++        if((membraneline).or.(sum1.lt.1.d-12*dd)) sum1=1.d30
++!     
+ !       determine the distance vector between irefnode and cg
+ !     
+         do i=1,3
+           pcg(i)=co(i,irefnode)-cg(i)
+         enddo
++!     
++!       reference node on the axis of an axisymmetric structure: the
++!       center of gravity of the complete ring lies on the axis, too,
++!       i.e. an axial force has no lever arm
++!     
++        if(axisymmetric) then
++          if(dabs(co(1,irefnode)).lt.1.d-6*dabs(cg(1))) pcg(1)=0.d0
++        endif
+ !
+ !       pcl contains the components of the distance vector in
+ !       the local coupling surface coordinate system
+@@ -836,6 +992,15 @@ c        write(*,*) e1(1)*e2(1)+e1(2)*e2(2)+e1(3)*e2(3)
+         pcl(1)=pcg(1)*e1(1)+pcg(2)*e1(2)+pcg(3)*e1(3)
+         pcl(2)=pcg(1)*e2(1)+pcg(2)*e2(2)+pcg(3)*e2(3)
+         pcl(3)=pcg(1)*e3(1)+pcg(2)*e3(2)+pcg(3)*e3(3)
++!     
++!       removing round-off: a force through the center of gravity of
++!       a shell or membrane edge must not generate moments in the nodes
++!     
++        if((trace.gt.0.d0).or.(membraneline)) then
++          do i=1,3
++            if(dabs(pcl(i)).lt.1.d-10*dsqrt(dd)) pcl(i)=0.d0
++          enddo
++        endif
+ !
+ !     start of the force constraints for this coupling+distributed
+ !     definition
+@@ -950,6 +1115,99 @@ c        write(*,*) e1(1)*e2(1)+e1(2)*e2(2)+e1(3)*e2(3)
+      &                               -coeffc(5,nfc)*pcl(1)
+         enddo
+ !
++!       edges of shells: the part of the moment which is
++!       carried by the height of the edge is transferred by moments in
++!       the nodes. If such moments can occur, rig(node)=-2 requests a
++!       knot in this node (cf. gen3dnor.f): without knot gen3dforc.f
++!       applies a moment by a mean rotation about each global axis,
++!       which is not correct if the shell is not parallel to a global
++!       plane
++!     
++        if(trace.gt.0.d0) then
++          do i=1,3
++            e(i,1)=e1(i)
++            e(i,2)=e2(i)
++            e(i,3)=e3(i)
++          enddo
++          sume(1)=sum1
++          sume(2)=sum2
++          sume(3)=sum3
++!     
++          do m=istartset(jsurf),iendset(jsurf)
++            nelem=int(ialset(m)/10)
++            jface=ialset(m)-nelem*10
++            if((lakon(nelem)(1:1).ne.'S').or.(jface.le.2)) cycle
++            indexe=ipkon(nelem)
++            call face2dnodes(lakon(nelem),kon(indexe+1),jface,nopes,
++     &           nodef,iloc)
++            call face2darea(lakon(nelem),kon(indexe+1),jface,co,
++     &           thicke(1,indexe+1),thickn,mi,nopes,nodef,iloc,
++     &           areanodal,t,xn,npt,ics,xnode,ier)
++!     
++            do i=1,nopes
++              wi=areanodal(i)/area
++!     
++!     vm(*,3+k): nodal moment due to a unit moment about axis k, i.e.
++!     w*t**2/12*(e_k-n(n.e_k))/sum_k
++!     vm(*,k): nodal moment due to a unit force along axis k
++!     
++              do k=1,3
++                dd=xn(1,i)*e(1,k)+xn(2,i)*e(2,k)+xn(3,i)*e(3,k)
++                do j=1,3
++                  vm(j,3+k)=wi*t(i)**2/12.d0*
++     &                 (e(j,k)-dd*xn(j,i))/sume(k)
++                enddo
++              enddo
++              do j=1,3
++                vm(j,1)=vm(j,5)*pcl(3)-vm(j,6)*pcl(2)
++                vm(j,2)=vm(j,6)*pcl(1)-vm(j,4)*pcl(3)
++                vm(j,3)=vm(j,4)*pcl(2)-vm(j,5)*pcl(1)
++              enddo
++!     
++              do j=1,3
++                nfc=nfc+1
++                if(nfc.gt.nfc_) then
++                  write(*,*)
++     &                 '*ERROR reading *DISTRIBUTING: increase nfc_'
++                  call exit(201)
++                endif
++                coeffc(0,nfc)=10*nodef(i)+j+3.5d0
++                do k=1,6
++                  coeffc(k,nfc)=vm(j,k)
++                enddo
++              enddo
++!     
++!     a force with a lever arm leads to nodal moments: knot needed
++!     
++              if((pcl(1)**2+pcl(2)**2+pcl(3)**2.gt.0.d0).and.
++     &             (rig(nodef(i)).eq.0)) rig(nodef(i))=-2
++            enddo
++          enddo
++        endif
++!
++!       straight membrane edge: the moment about the edge (e1) which
++!       cannot be carried by the nodes stays in the reference node. It
++!       is stored as degree of freedom 7 up to 9 (cf.
++!       cloaddistributing.f and membranemoments.f)
++!     
++        if(membraneline) then
++          do j=1,3
++            nfc=nfc+1
++            if(nfc.gt.nfc_) then
++              write(*,*)
++     &             '*ERROR reading *DISTRIBUTING: increase nfc_'
++              call exit(201)
++            endif
++            coeffc(0,nfc)=10*irefnode+j+6.5d0
++            coeffc(1,nfc)=0.d0
++            coeffc(2,nfc)=-e1(j)*pcl(3)
++            coeffc(3,nfc)=e1(j)*pcl(2)
++            coeffc(4,nfc)=e1(j)
++            coeffc(5,nfc)=0.d0
++            coeffc(6,nfc)=0.d0
++          enddo
++        endif
++!
+ !       treating the translational degrees of freedom (default)
+ !
+         do i=1,3
+@@ -1032,6 +1290,14 @@ c        write(*,*) e1(1)*e2(1)+e1(2)*e2(2)+e1(3)*e2(3)
+           endif
+ !     
+ !     treating the selected rotational degrees of freedom
++!     
++          if(trace.gt.0.d0) then
++            do i=nfcstart,nfc
++              node=int(coeffc(0,i)/10.d0)
++              if((int(coeffc(0,i))-10*node.gt.3).and.
++     &             (rig(node).eq.0)) rig(node)=-2
++            enddo
++          endif
+ !     
+           do i=ibounstart,ibounend
+             idof=8*(irefnode-1)+i
+diff --git a/src/edgenormals.f b/src/edgenormals.f
+new file mode 100644
+index 0000000..523efca
+--- /dev/null
++++ b/src/edgenormals.f
+@@ -0,0 +1,147 @@
++!     
++!     CalculiX - A 3-dimensional finite element program
++!     Copyright (C) 1998-2026 Guido Dhondt
++!     
++!     This program is free software; you can redistribute it and/or
++!     modify it under the terms of the GNU General Public License as
++!     published by the Free Software Foundation(version 2);
++!     
++!     
++!     This program is distributed in the hope that it will be useful,
++!     but WITHOUT ANY WARRANTY; without even the implied warranty of 
++!     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the 
++!     GNU General Public License for more details.
++!     
++!     You should have received a copy of the GNU General Public License
++!     along with this program; if not, write to the Free Software
++!     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++!     
++      subroutine edgenormals(co,ne,ipkon,kon,lakon,iponor,xnor,npt,ics,
++     &     xnode)
++!     
++!     direction in which gen3dnor.f will expand the shells in the nodes
++!     ics(1,1..npt) (ascending order) of a distributing coupling
++!     
++!     A knot in a node with one expansion direction n cannot transfer a
++!     moment about n. Therefore, *COUPLING has to use the same
++!     direction (up to 0.5 degrees if a node has several user normals).
++!     gen3dnor.f takes
++!     - the user normal (*NORMAL) for all elements within 0.5 degrees
++!     - else the mean normal of all elements within 20 degrees of the
++!     normal on the element with the lowest number (if they have the
++!     same thickness and offset: this is not checked here)
++!     
++!     xnode(1..3,i): this direction in node ics(1,i); zero if the
++!                    elements in the node need several directions. Then,
++!                    the knot transfers any moment and the normal on the
++!                    element itself can be used
++!     
++      implicit none
++!     
++      logical onedirection
++!     
++      character*8 lakon(*)
++!     
++      integer ne,ipkon(*),kon(*),iponor(2,*),npt,ics(2,*),i,j,k,m,
++     &     id,indexe,indexx,nope,iloop
++!     
++      real*8 co(3,*),xnor(*),xnode(3,*),xl(3,8),xn(3),dd,dot,dotmin
++!     
++!     istate(i)=0: no direction found yet
++!     istate(i)=1: reference is the element with the lowest number
++!     istate(i)=2: reference is a user normal
++!     istate(i)=3: several directions
++!     
++      integer,dimension(:),allocatable::istate
++      real*8,dimension(:,:),allocatable::xref
++!     
++      allocate(istate(npt))
++      allocate(xref(3,npt))
++!     
++      do i=1,npt
++        istate(i)=0
++        do k=1,3
++          xnode(k,i)=0.d0
++        enddo
++      enddo
++!     
++!     first loop: reference normal; second loop: mean normal
++!     
++      do iloop=1,2
++        do i=1,ne
++          if(ipkon(i).lt.0) cycle
++          if(lakon(i)(1:1).ne.'S') cycle
++          read(lakon(i)(2:2),'(i1)',err=10) nope
++          indexe=ipkon(i)
++!     
++          do j=1,nope
++            call nident2(ics,kon(indexe+j),npt,id)
++            if(id.eq.0) cycle
++            if(ics(1,id).ne.kon(indexe+j)) cycle
++            if(istate(id).eq.3) cycle
++!     
++            indexx=iponor(1,indexe+j)
++            if(indexx.ge.0) then
++              do k=1,3
++                xn(k)=xnor(indexx+k)
++              enddo
++            else
++              do m=1,nope
++                do k=1,3
++                  xl(k,m)=co(k,kon(indexe+m))
++                enddo
++              enddo
++              call shellnormal(nope,j,xl,xn)
++            endif
++!     
++            if(iloop.eq.1) then
++              if((istate(id).eq.0).or.
++     &             ((istate(id).eq.1).and.(indexx.ge.0))) then
++                istate(id)=1
++                if(indexx.ge.0) istate(id)=2
++                do k=1,3
++                  xref(k,id)=xn(k)
++                enddo
++              endif
++              cycle
++            endif
++!     
++!     same limits as in gen3dnor.f
++!     
++            dotmin=0.939693d0
++            if(istate(id).eq.2) dotmin=0.999962d0
++            dot=xn(1)*xref(1,id)+xn(2)*xref(2,id)+xn(3)*xref(3,id)
++            onedirection=(dot.gt.dotmin)
++!     
++            if(.not.onedirection) then
++              istate(id)=3
++              do k=1,3
++                xnode(k,id)=0.d0
++              enddo
++            elseif(istate(id).eq.2) then
++              do k=1,3
++                xnode(k,id)=xref(k,id)
++              enddo
++            else
++              do k=1,3
++                xnode(k,id)=xnode(k,id)+xn(k)
++              enddo
++            endif
++          enddo
++ 10       continue
++        enddo
++      enddo
++!     
++      do i=1,npt
++        if(istate(i).ne.1) cycle
++        dd=dsqrt(xnode(1,i)**2+xnode(2,i)**2+xnode(3,i)**2)
++        do k=1,3
++          xnode(k,i)=xnode(k,i)/dd
++        enddo
++      enddo
++!     
++      deallocate(istate)
++      deallocate(xref)
++!     
++      return
++      end
+diff --git a/src/face2darea.f b/src/face2darea.f
+new file mode 100644
+index 0000000..71742ac
+--- /dev/null
++++ b/src/face2darea.f
+@@ -0,0 +1,204 @@
++!     
++!     CalculiX - A 3-dimensional finite element program
++!     Copyright (C) 1998-2026 Guido Dhondt
++!     
++!     This program is free software; you can redistribute it and/or
++!     modify it under the terms of the GNU General Public License as
++!     published by the Free Software Foundation(version 2);
++!     
++!     
++!     This program is distributed in the hope that it will be useful,
++!     but WITHOUT ANY WARRANTY; without even the implied warranty of 
++!     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the 
++!     GNU General Public License for more details.
++!     
++!     You should have received a copy of the GNU General Public License
++!     along with this program; if not, write to the Free Software
++!     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++!     
++      subroutine face2darea(lakonl,konl,jface,co,thicke,thickn,mi,
++     &     nopes,nodef,iloc,areanodal,t,xn,npt,ics,xnode,ier)
++!     
++!     area of face jface of a shell, membrane, plane stress, plane
++!     strain or axisymmetric element BEFORE its expansion, split among
++!     the nodes of the face (which come from face2dnodes.f)
++!     
++!     complete element (jface<=2): areanodal(i)=int N_i dA
++!     edge, shell or membrane:     areanodal(i)=int N_i*t ds
++!     edge, plane stress/strain:   areanodal(i)=int N_i ds (the thickness
++!                                  is not yet known: *SOLID SECTION is
++!                                  read after *COUPLING)
++!     edge, axisymmetric:          areanodal(i)=int N_i*r ds
++!     (t: thickness, r: radius; the factor 2*pi is dropped since only
++!     the ratio of the areas is used)
++!     
++!     t(i):    thickness in node i if the face is the edge of a shell
++!              or a membrane, else 0
++!     xn(*,i): direction of this thickness, i.e. the direction from
++!              edgenormals.f (fields ics and xnode with npt nodes) or, if
++!              there are several, the normal on the element. Zero if
++!              npt=0
++!     
++      implicit none
++!     
++      logical edge,shell
++!     
++      character*8 lakonl
++!     
++      integer konl(*),jface,mi(*),nopes,nodef(*),iloc(*),ier,i,j,k,m,
++     &     mint,nope,iflag,npt,ics(2,*),id
++!     
++      real*8 co(3,*),thicke(mi(3),*),thickn(2,*),areanodal(*),t(*),
++     &     xn(3,*),xl(3,8),xs(3,7),xsj(3),shp(7,8),xi,weight,fac,dd,
++     &     xnode(3,*)
++!     
++      include "gauss.f"
++!     
++      data iflag /2/
++!     
++      edge=(jface.gt.2)
++      shell=((lakonl(1:1).eq.'S').or.(lakonl(1:1).eq.'M'))
++!     
++      if(lakonl(1:1).eq.'S') then
++        read(lakonl(2:2),'(i1)') nope
++      else
++        read(lakonl(4:4),'(i1)') nope
++      endif
++!     
++      do i=1,nopes
++        areanodal(i)=0.d0
++        t(i)=0.d0
++        do j=1,3
++          xn(j,i)=0.d0
++        enddo
++      enddo
++!     
++      if(.not.edge) then
++!     
++!     complete element
++!     
++        do i=1,nope
++          do j=1,3
++            xl(j,i)=co(j,konl(i))
++          enddo
++        enddo
++!     
++        if(nope.eq.3) then
++          mint=1
++        elseif(nope.eq.6) then
++          mint=3
++        elseif(nope.eq.4) then
++          mint=4
++        else
++          mint=9
++        endif
++!     
++        do m=1,mint
++          if(nope.eq.3) then
++            weight=weight2d4(m)
++            call shape3tri(gauss2d4(1,m),gauss2d4(2,m),xl,xsj,xs,shp,
++     &           iflag)
++          elseif(nope.eq.6) then
++            weight=weight2d5(m)
++            call shape6tri(gauss2d5(1,m),gauss2d5(2,m),xl,xsj,xs,shp,
++     &           iflag)
++          elseif(nope.eq.4) then
++            weight=weight2d2(m)
++            call shape4q(gauss2d2(1,m),gauss2d2(2,m),xl,xsj,xs,shp,
++     &           iflag)
++          else
++            weight=weight2d3(m)
++            call shape8q(gauss2d3(1,m),gauss2d3(2,m),xl,xsj,xs,shp,
++     &           iflag)
++          endif
++          dd=weight*dsqrt(xsj(1)**2+xsj(2)**2+xsj(3)**2)
++          do i=1,nopes
++            areanodal(i)=areanodal(i)+dd*shp(4,i)
++          enddo
++        enddo
++        return
++      endif
++!     
++!     edge of a shell or membrane: thickness in the nodes. The layers of
++!     a composite are added; thicke<0 means that the thickness was
++!     defined in the nodes (*NODAL THICKNESS)
++!     
++      if(shell) then
++        do i=1,nopes
++          if(thicke(1,iloc(i)).lt.-0.5d0) then
++            t(i)=thickn(1,nodef(i))
++          else
++            do k=1,mi(3)
++              t(i)=t(i)+thicke(k,iloc(i))
++            enddo
++          endif
++          if(t(i).le.0.d0) then
++            write(*,*) '*ERROR reading *DISTRIBUTING: the thickness'
++            write(*,*) '       in node ',nodef(i),' of a shell edge'
++            write(*,*) '       is not defined'
++            ier=1
++            return
++          endif
++        enddo
++      endif
++!     
++!     edge: integration along the edge; order of the nodes for the
++!     line shape functions: first corner, (midside node), last corner
++!     
++      do j=1,3
++        xl(j,1)=co(j,nodef(1))
++        xl(j,nopes)=co(j,nodef(2))
++        if(nopes.eq.3) xl(j,2)=co(j,nodef(3))
++      enddo
++!     
++      do m=1,3
++        xi=gauss1d3(1,m)
++        if(nopes.eq.2) then
++          call shape2l(xi,xl,xsj,xs,shp,iflag)
++        else
++          call shape3l(xi,xl,xsj,xs,shp,iflag)
++!     
++!     shp(4,*) in the order of nodef
++!     
++          dd=shp(4,2)
++          shp(4,2)=shp(4,3)
++          shp(4,3)=dd
++        endif
++        fac=0.d0
++        do i=1,nopes
++          if(lakonl(1:2).eq.'CA') then
++            fac=fac+shp(4,i)*co(1,nodef(i))
++          elseif(shell) then
++            fac=fac+shp(4,i)*t(i)
++          endif
++        enddo
++        if(lakonl(1:2).eq.'CP') fac=1.d0
++        dd=fac*weight1d3(m)*dsqrt(xsj(1)**2+xsj(2)**2+xsj(3)**2)
++        do i=1,nopes
++          areanodal(i)=areanodal(i)+dd*shp(4,i)
++        enddo
++      enddo
++!     
++      if((.not.shell).or.(npt.eq.0)) return
++!     
++!     direction of the thickness in the nodes of the edge
++!     
++      do i=1,nope
++        do j=1,3
++          xl(j,i)=co(j,konl(i))
++        enddo
++      enddo
++!     
++      do i=1,nopes
++        call nident2(ics,nodef(i),npt,id)
++        if(xnode(1,id)**2+xnode(2,id)**2+xnode(3,id)**2.gt.0.5d0) then
++          do j=1,3
++            xn(j,i)=xnode(j,id)
++          enddo
++        else
++          call shellnormal(nope,iloc(i),xl,xn(1,i))
++        endif
++      enddo
++!     
++      return
++      end
+diff --git a/src/face2dnodes.f b/src/face2dnodes.f
+new file mode 100644
+index 0000000..f8a8aaa
+--- /dev/null
++++ b/src/face2dnodes.f
+@@ -0,0 +1,75 @@
++!     
++!     CalculiX - A 3-dimensional finite element program
++!     Copyright (C) 1998-2026 Guido Dhondt
++!     
++!     This program is free software; you can redistribute it and/or
++!     modify it under the terms of the GNU General Public License as
++!     published by the Free Software Foundation(version 2);
++!     
++!     
++!     This program is distributed in the hope that it will be useful,
++!     but WITHOUT ANY WARRANTY; without even the implied warranty of 
++!     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the 
++!     GNU General Public License for more details.
++!     
++!     You should have received a copy of the GNU General Public License
++!     along with this program; if not, write to the Free Software
++!     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++!     
++      subroutine face2dnodes(lakonl,konl,jface,nopes,nodef,iloc)
++!     
++!     nodes of face jface of a shell, membrane, plane stress, plane
++!     strain or axisymmetric element BEFORE its expansion into a volume
++!     element. The numbering of the faces is the one of the expanded
++!     element (cf. surfaces.f):
++!     
++!     jface=1,2: the complete element
++!     jface>2:   edge jface-2, i.e. the nodes jface-2, jface-1 and, for
++!                quadratic elements, the node in between
++!     
++!     nopes:   number of nodes in the face; 0 if the element is not of
++!              one of the types above or the face does not exist
++!     nodef:   node numbers
++!     iloc:    local position of these nodes within the element
++!     
++      implicit none
++!     
++      character*8 lakonl
++!     
++      integer konl(*),jface,nopes,nodef(*),iloc(*),nope,nedge,i
++!     
++      nopes=0
++!     
++      if(lakonl(1:1).eq.'S') then
++        read(lakonl(2:2),'(i1)',err=10) nope
++      elseif((lakonl(1:2).eq.'CP').or.(lakonl(1:2).eq.'CA').or.
++     &       (lakonl(1:3).eq.'M3D')) then
++        read(lakonl(4:4),'(i1)',err=10) nope
++      else
++        return
++      endif
++!     
++      nedge=nope
++      if(nope.gt.4) nedge=nope/2
++!     
++      if(jface.le.2) then
++        nopes=nope
++        do i=1,nope
++          iloc(i)=i
++        enddo
++      elseif(jface-2.le.nedge) then
++        nopes=2
++        iloc(1)=jface-2
++        iloc(2)=mod(jface-2,nedge)+1
++        if(nope.gt.4) then
++          nopes=3
++          iloc(3)=nedge+jface-2
++        endif
++      endif
++!     
++      do i=1,nopes
++        nodef(i)=konl(iloc(i))
++      enddo
++!     
++ 10   return
++      end
+diff --git a/src/gen3dnor.f b/src/gen3dnor.f
+index 3b41ae7..e406602 100644
+--- a/src/gen3dnor.f
++++ b/src/gen3dnor.f
+@@ -53,14 +53,15 @@
+      &     jl(999),ial(999),ifi(999),idepnodes(800),indexx,k,l,ifix,
+      &     jact,ixfree,ikfree,node,nelshell,irefnode,idof,id,mpcfreeold,
+      &     irotnode,imax,iamplitude,nmethod,ithermal(*),iexpnode,idim,
+-     &     iflagpl,nodempc(3,*),nboun,inotr(2,*),idmpc,nemin,jmax
++     &     iflagpl,nodempc(3,*),nboun,inotr(2,*),idmpc,nemin,jmax,
++     &     nline
+ !     
+       real*8 co(3,*),thicke(mi(3),*),offset(2,*),xnor(*),tinc,tper,tmin,
+      &     tmax,ctrl(*),coefmpc(*),xboun(*),trab(7,*),vold(0:mi(2),*),
+      &     xno(3,999),xta(3,999),xn1(3,999),thl1(999),thl2(999),
+      &     off1(999),off2(999),xi,et,coloc6(2,6),coloc8(2,8),xl(3,8),
+      &     dd,xnoref(3),dot,coloc3(3),dot1,dot2,dmax,val,coloc2(2),
+-     &     e1(3),e2(3),t1(3)
++     &     e1(3),e2(3),t1(3),xnline(3)
+ !     
+       data coloc2 /-1.d0,1.d0/
+       data coloc3 /-1.d0,0.d0,1.d0/
+@@ -92,6 +93,13 @@
+ !     
+         nnor=0
+ !     
++!     nline indicates whether the shells are expanded in one direction
++!     (nline=1) or in several directions (nline=2); nline=0: no shells.
++!     xnline is the direction of the last group of shell elements with
++!     a common normal
++!     
++        nline=0
++!     
+ !     locating the shell elements to which node i belongs
+ !     
+         nel=0
+@@ -352,6 +360,23 @@ c
+               enddo
+             endif
+ !     
++!     check whether the shells are expanded in parallel directions (up
++!     to 1.d-5 rad). The normals on the elements within a group do not
++!     matter: they were replaced by the mean normal
++!     
++            if(lakon(iel(jact))(1:1).eq.'S') then
++              if(nline.eq.0) then
++                nline=1
++              else
++                dot=xnline(1)*xnoref(1)+xnline(2)*xnoref(2)+
++     &               xnline(3)*xnoref(3)
++                if(1.d0-dabs(dot).gt.5.d-11) nline=2
++              endif
++              do j=1,3
++                xnline(j)=xnoref(j)
++              enddo
++            endif
++!     
+ !     check whether any elements are composite elements
+ !     
+             composite=.false.
+@@ -449,6 +474,14 @@ c
+ !     
+           enddo
+         endif
++!     
++!     knot requested by a distributing coupling (rig(i)=-2, cf.
++!     couplings.f): if the normals on the elements differ but the
++!     expanded nodes lie on a line, the rotation about this line is a
++!     singular mode, which is excited by the moments in the nodes. An
++!     additional constraint is needed. All other knots are not changed
++!     
++        if((rig(i).eq.-2).and.(nline.eq.1)) nnor=1
+ !     
+         nelshell=nel+1
+ !     
+@@ -831,9 +864,10 @@ c              beam=.false.
+ !     
+ !     storing the expanded nodes
+ !     
+-!     generate rigid MPC's if necessary
++!     generate rigid MPC's if necessary (rig(i)=-2: knot requested by
++!     a distributing coupling)
+ !     
+-        if(nexp.gt.1) then
++        if((nexp.gt.1).or.(rig(i).eq.-2)) then
+           irefnode=i
+ !     
+           rig(i)=-1
+@@ -964,7 +998,18 @@ c                do j=1,2
+ !     
+ !     generate an additional SPC or MPC for rigid body nodes
+ !     lying on a line to prevent rotation about the
+-!     line
++!     line. If xnoref belongs to a truss or a membrane and does not
++!     point along the line, the direction of the shells is taken
++!     
++            if(nline.gt.0) then
++              dot=xnline(1)*xnoref(1)+xnline(2)*xnoref(2)+
++     &             xnline(3)*xnoref(3)
++              if(dabs(dot).lt.0.999962d0) then
++                do j=1,3
++                  xnoref(j)=xnline(j)
++                enddo
++              endif
++            endif
+ !     
+             dmax=0.d0
+             imax=0
+diff --git a/src/keystart.f b/src/keystart.f
+index 6287c0a..ac8f746 100644
+--- a/src/keystart.f
++++ b/src/keystart.f
+@@ -42,7 +42,9 @@
+ !     14) *SURFACE INTERACTION
+ !     15) *INITIAL CONDITIONS
+ !     16) *AMPLITUDE
+-!     17) *CONTACT PAIR
++!     17) *CONTACT PAIR, *SHELL SECTION, *MEMBRANE SECTION, *NODAL
++!         THICKNESS, *NORMAL, *BEAM SECTION (the thickness and the
++!         normals are needed by *COUPLING)
+ !     18) *COUPLING
+ !     19) everything else
+ !
+diff --git a/src/membranemoments.f b/src/membranemoments.f
+new file mode 100644
+index 0000000..3a69f8d
+--- /dev/null
++++ b/src/membranemoments.f
+@@ -0,0 +1,131 @@
++!     
++!     CalculiX - A 3-dimensional finite element program
++!     Copyright (C) 1998-2026 Guido Dhondt
++!     
++!     This program is free software; you can redistribute it and/or
++!     modify it under the terms of the GNU General Public License as
++!     published by the Free Software Foundation(version 2);
++!     
++!     
++!     This program is distributed in the hope that it will be useful,
++!     but WITHOUT ANY WARRANTY; without even the implied warranty of 
++!     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the 
++!     GNU General Public License for more details.
++!     
++!     You should have received a copy of the GNU General Public License
++!     along with this program; if not, write to the Free Software
++!     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++!     
++      subroutine membranemoments(co,ndc,ikdc,edc,coeffc,nforc,xforc,
++     &     ikforc,ilforc)
++!     
++!     distributing couplings on a straight membrane edge: a moment about
++!     this edge cannot be carried by the membrane (no bending stiffness)
++!     nor by forces in the nodes. couplings.f and cloaddistributing.f
++!     keep it as a moment in the reference node (dofs 4-6). Here, all
++!     loads of the step have been read: the calculation is stopped if
++!     the total moment does not vanish.
++!     
++!     The moment divided by the sum of the forces in the nodes is a
++!     lever arm. It is compared with the length of the edge and with the
++!     largest coordinate of the edge and the reference node:
++!     - less than 1.e-4 of the length: round-off, no message
++!     - less than 1.e-3 of the largest coordinate, but not more than
++!       1.e-2 of the length: can be due to coordinates which were given
++!       with 4 digits. The moment is neglected with a warning
++!     - else: error
++!     
++      implicit none
++!     
++      integer ndc,ikdc(*),nforc,ikforc(*),ilforc(*),i,j,istart,iend,
++     &     node,nodefirst,noderef,idir,idof,id
++!     
++      real*8 co(3,*),edc(12,*),coeffc(0:6,*),xforc(*),xmom(3),forces,
++     &     val,dist,dd,xmax,tol
++!     
++      do i=1,ndc
++!     
++!     every coupling is treated once: at the first translational dof of
++!     its reference node
++!     
++        if(mod(ikdc(i),8).ne.1) cycle
++        istart=int(edc(1,i))
++        iend=int(edc(2,i))
++        noderef=int(coeffc(0,iend)/10.d0)
++        if(int(coeffc(0,iend))-10*noderef.lt.7) cycle
++!     
++        nodefirst=int(coeffc(0,istart)/10.d0)
++        forces=0.d0
++        dist=0.d0
++        xmax=max(dabs(co(1,noderef)),dabs(co(2,noderef)),
++     &       dabs(co(3,noderef)))
++        do j=1,3
++          xmom(j)=0.d0
++        enddo
++!     
++        do j=istart,iend
++          node=int(coeffc(0,j)/10.d0)
++          idir=int(coeffc(0,j))-10*node
++          if(idir.gt.6) then
++            idof=8*(node-1)+idir-3
++          else
++            idof=8*(node-1)+idir
++          endif
++!     
++!     looking for the load; there may be several (sectors, load cases)
++!     
++          val=0.d0
++          call nident(ikforc,idof,nforc,id)
++          do
++            if(id.eq.0) exit
++            if(ikforc(id).ne.idof) exit
++            if(dabs(xforc(ilforc(id))).gt.dabs(val))
++     &           val=xforc(ilforc(id))
++            id=id-1
++          enddo
++!     
++          if(idir.gt.6) then
++            xmom(idir-6)=val
++          else
++            forces=forces+dabs(val)
++            dd=dsqrt((co(1,node)-co(1,nodefirst))**2+
++     &           (co(2,node)-co(2,nodefirst))**2+
++     &           (co(3,node)-co(3,nodefirst))**2)
++            dist=max(dist,dd)
++            xmax=max(xmax,dabs(co(1,node)),dabs(co(2,node)),
++     &           dabs(co(3,node)))
++          endif
++        enddo
++!     
++        dd=dsqrt(xmom(1)**2+xmom(2)**2+xmom(3)**2)
++        if(dd.le.1.d-4*forces*dist) cycle
++!     
++        tol=min(1.d-3*xmax,1.d-2*dist)
++        if(dd.le.tol*forces) then
++          write(*,*) '*WARNING in membranemoments: the load in'
++          write(*,*) '         reference node ',noderef,' of a'
++          write(*,*) '         distributing coupling'
++          write(*,*) '         leads to a small moment about a straight'
++          write(*,*) '         edge of membrane elements:'
++          write(*,*) '         ',(xmom(j),j=1,3)
++          write(*,*) '         it is neglected; if it is not due to the'
++          write(*,*) '         number of digits of the coordinates,'
++          write(*,*) '         please move the reference node into the'
++          write(*,*) '         plane of the membrane'
++        else
++          write(*,*) '*ERROR in membranemoments: the load in'
++          write(*,*) '       reference node ',noderef,' of a'
++          write(*,*) '       distributing coupling'
++          write(*,*) '       leads to a moment about a straight edge of'
++          write(*,*) '       membrane elements:'
++          write(*,*) '       ',(xmom(j),j=1,3)
++          write(*,*) '       membranes do not have any bending'
++          write(*,*) '       stiffness and cannot carry this moment;'
++          write(*,*) '       please move the reference node into the'
++          write(*,*) '       plane of the membrane or use shells'
++          call exit(201)
++        endif
++      enddo
++!     
++      return
++      end
+diff --git a/src/readinput.c b/src/readinput.c
+index cfedb9c..79d0907 100644
+--- a/src/readinput.c
++++ b/src/readinput.c
+@@ -363,6 +363,21 @@ void readinput(char *jobnamec,char **inpcp,ITG *nline,ITG *nset,
+         FORTRAN(keystart,(&ifreeinp,ipoinp,inp,"NODE",
+                           nline,&ikey));
+       }
++      else if((strcmp1(&buff[0],"*SHELLSECTION")==0)||
++	      (strcmp1(&buff[0],"*MEMBRANESECTION")==0)||
++	      (strcmp1(&buff[0],"*NODALTHICKNESS")==0)||
++	      (strcmp1(&buff[0],"*BEAMSECTION")==0)||
++	      (strcmp1(&buff[0],"*BEAMGENERALSECTION")==0)||
++	      (strcmp1(&buff[0],"*NORMAL")==0)){
++
++	/* the thickness and the normals of shell edges are needed by
++           *COUPLING; group CONTACTPAIR is the last one to be read before
++           *COUPLING. *BEAM SECTION must keep its position with respect to
++           *NORMAL, since both fill field iponor */
++	
++        FORTRAN(keystart,(&ifreeinp,ipoinp,inp,"CONTACTPAIR",
++                          nline,&ikey));
++      }
+       else if(strcmp1(&buff[0],"*NSET")==0){
+         (*nset)++;
+         FORTRAN(keystart,(&ifreeinp,ipoinp,inp,"NSET",
+diff --git a/src/shellnormal.f b/src/shellnormal.f
+new file mode 100644
+index 0000000..a468e29
+--- /dev/null
++++ b/src/shellnormal.f
+@@ -0,0 +1,53 @@
++!     
++!     CalculiX - A 3-dimensional finite element program
++!     Copyright (C) 1998-2026 Guido Dhondt
++!     
++!     This program is free software; you can redistribute it and/or
++!     modify it under the terms of the GNU General Public License as
++!     published by the Free Software Foundation(version 2);
++!     
++!     
++!     This program is distributed in the hope that it will be useful,
++!     but WITHOUT ANY WARRANTY; without even the implied warranty of 
++!     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the 
++!     GNU General Public License for more details.
++!     
++!     You should have received a copy of the GNU General Public License
++!     along with this program; if not, write to the Free Software
++!     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++!     
++      subroutine shellnormal(nope,j,xl,xn)
++!     
++!     unit normal xn in local node j on a shell or membrane element with
++!     nope nodes and nodal coordinates xl
++!     
++      implicit none
++!     
++      integer nope,j,k
++!     
++      real*8 xl(3,8),xn(3),dd,coloc6(2,6),coloc8(2,8)
++!     
++!     local coordinates of the nodes (as in gen3dnor.f)
++!     
++      data coloc6 /0.d0,0.d0,1.d0,0.d0,0.d0,1.d0,0.5d0,0.d0,
++     &             0.5d0,0.5d0,0.d0,0.5d0/
++      data coloc8 /-1.d0,-1.d0,1.d0,-1.d0,1.d0,1.d0,-1.d0,1.d0,
++     &             0.d0,-1.d0,1.d0,0.d0,0.d0,1.d0,-1.d0,0.d0/
++!     
++      if(nope.eq.3) then
++        call norshell3(coloc6(1,j),coloc6(2,j),xl,xn)
++      elseif(nope.eq.4) then
++        call norshell4(coloc8(1,j),coloc8(2,j),xl,xn)
++      elseif(nope.eq.6) then
++        call norshell6(coloc6(1,j),coloc6(2,j),xl,xn)
++      else
++        call norshell8(coloc8(1,j),coloc8(2,j),xl,xn)
++      endif
++!     
++      dd=dsqrt(xn(1)**2+xn(2)**2+xn(3)**2)
++      do k=1,3
++        xn(k)=xn(k)/dd
++      enddo
++!     
++      return
++      end

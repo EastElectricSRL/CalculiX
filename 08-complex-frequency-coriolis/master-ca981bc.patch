@@ -29,7 +29,7 @@ Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
  1 file changed, 142 insertions(+), 151 deletions(-)
 
 diff --git a/src/coriolissolve.f b/src/coriolissolve.f
-index 7cc7c16..433ae4a 100644
+index 7cc7c16..783d253 100644
 --- a/src/coriolissolve.f
 +++ b/src/coriolissolve.f
 @@ -19,181 +19,172 @@
@@ -79,8 +79,8 @@ index 7cc7c16..433ae4a 100644
 -      do i=1,nev
 -         if(dabs(d(i)).gt.dmax) dmax=dabs(d(i))
 -      enddo
-+!     a and b are allocated by the caller as complex (nev,nev) fields,
-+!     which is the size of a real (2*nev,2*nev) field
++!     a and b: complexfreq.c allocates 4*nev*nev real*8 words for each
++!     of them, which is the size of a real (2*nev,2*nev) field
  !
 -!     loop over all modes
 +      real*8 cc(nev,*),d(*),a(2*nev,*),b(2*nev,*),eiga(*),eigb(*),
@@ -356,6 +356,3 @@ index 7cc7c16..433ae4a 100644
  !
        if(nevcomplex.lt.nevcomplexmax) then
           write(*,*) '*WARNING in coriolissolve: not all requested'
--- 
-2.43.0
-

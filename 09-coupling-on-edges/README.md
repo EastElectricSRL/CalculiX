@@ -1,0 +1,27 @@
+# *COUPLING on the edge of shells and plane elements
+
+[Issue 207](https://github.com/Dhondtguido/CalculiX/issues/207), [forum topic 2654](https://calculix.discourse.group/t/2654)
+
+**Needs.** No other patch.
+
+**Symptom.** With a surface on the edge of a shell, plane or axisymmetric element the wrong nodes are coupled. A `*DISTRIBUTING` force can be lost without a message.
+
+**Cause.** `src/couplings.f` picks the nodes as for a solid element. Published by sandervdbroek.
+
+**Change.** The edge is found from the element of the user. The force is distributed so that force and moment are in equilibrium.
+
+**How the code works.** `couplings.f` reads the card before the elements are expanded, so it has to work with the nodes and the thickness of the user element.
+
+| Place | What it does and why |
+|---|---|
+| `face2dnodes.f` | Nodes of one face of the user element. `nopes=0` means: not such an element. |
+| `face2darea.f` | Area of the face per node. First call with `npt=0`: areas only, `xnode` is neither read nor written then, so `xn` is passed in its place. Shell edges are visited again when all nodes are known, to get the direction of the thickness. |
+| `edgenormals.f`, `shellnormal.f` | This direction, with the angle limits of `gen3dnor.f`. The loop runs twice: first the reference normal, then the mean normal. |
+| `rig(node)=-2` | Asks `gen3dnor.f` for a knot in this node. `gen3dnor.f` overwrites the value. |
+| `coeffc(0,*)` | `10*node+dof+0.5`, as before. New are dof 4-6 (moments) and 7-9 (moment about a straight membrane edge, kept in the reference node). |
+| `membranemoments.f` | Checks this last moment. `calinput.f` calls it after all cards of the step are read, because the loads are not known earlier. |
+| `readinput.c` | Puts the thickness, section and normal cards before `*COUPLING` in the reading order. |
+
+**Check.** `coupling_plane.inp`, end displacement by hand: 0.01. ccx 2.22 and 2.24 give 0; patched 0.01.
+
+**Limits.** Beams have no usable face: ccx now stops with a message. It also stops for a moment about the straight edge of a membrane, which cannot carry it.

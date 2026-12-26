@@ -8,6 +8,15 @@
 
 **Change.** One call of LAPACK `dgeev` gives all roots. Only `coriolissolve.f` changes.
 
+**How the code works.** With `l=i*w` the quadratic problem becomes a real standard one of order `2*nev`; the header of the routine gives the matrix.
+
+- `a` and `b` are now real `(2*nev,2*nev)`. `complexfreq.c` allocates `4*nev*nev` doubles for each, exactly this size.
+- `iter` and `temp` are not used, but stay in the list: `CalculiX.h` and `complexfreq.c` need no change.
+- `dgeev` returns a complex vector in two columns, real part in `jmin`, imaginary part in `jmin+1`.
+- `w` and `-conjg(w)` are the same motion, so one is kept. `eigb(j)=-1` marks a value as used or dropped.
+- The largest component is scaled to 1, as in `dlz.f`.
+- `work` (8*nev values) is allocated here: `temp` of the caller has 4*nev*nev values, which is too few for nev=1.
+
 It replaces the patches I posted in the topic; do not combine them. The CalculiX authors may solve it in another way.
 
 **Check.** Lowest values, step 3:
@@ -19,4 +28,4 @@ It replaces the patches I posted in the topic; do not combine them. The CalculiX
 
 Patched: exact.
 
-**Limits.** A rigid body mode gives a small value, not exactly 0. The full test suite was run on master; on 2.24 only rotor decks. The first line of `rotor2.dat` now differs from `test/rotor2.dat.ref`, which the patch does not replace.
+**Limits.** A rigid body mode gives a small value, not exactly 0. The full test suite was run on master with this patch alone; on 2.24 only rotor decks with it alone, and the suite with all patches together. The first complex frequency in `rotor2.dat` now differs from `test/rotor2.dat.ref`, which the patch does not replace.

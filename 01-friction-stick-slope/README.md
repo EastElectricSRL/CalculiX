@@ -8,6 +8,12 @@
 
 **Change.** `src/contactpairs.f` sets the default of the manual (first elastic constant of the first material, divided by 2) and writes a warning.
 
+**How the code works.** The default is set in `contactpairs.f` because `mortar` (the contact type) is -2 until `*CONTACT PAIR` is read. So the test for penalty contact in `frictions.f` fails.
+
+`i` is the surface interaction, found by the loop above the new lines. `elcon(6,1,i)` is the friction coefficient, `elcon(7,1,i)` the stick slope and `elcon(1,1,1)` the first elastic constant of the first material. `frictions.f` uses the same formula.
+
+The two `if` are nested on purpose. Fortran may evaluate both sides of an `.and.`, and `elcon(7,...)` exists only if `ncmat_` is at least 7. The same file does this for `elcon(3,...)`.
+
 **Check.** `friction4.inp`, tangential force by hand: 10.5 in step 2, 20 in step 3.
 
 | | step 2 | step 3 |

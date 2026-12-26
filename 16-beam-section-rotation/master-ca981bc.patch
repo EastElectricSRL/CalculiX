@@ -1,0 +1,1422 @@
+From: east_electric <opensource@eastelectric.ro>
+Subject: [PATCH] Rotations and moments in beam nodes if the section is not parallel to the
+ global axes, and large rotations (#124, reported by sandervdbroek)
+
+The mean rotation MPC of a beam section is replaced by the rotation vector of
+the section, which does not depend on the position of the section in space
+(beamsectionrot.f). For NLGEOM the MPC is c(u)=0 with the linearization
+dc/du*du=-c. If a moment M acts on its angle, dc/du depends on u, which gives
+the additional tangent stiffness
+
+  K_geo = -M * d(dc/du)/du .
+
+It is added in beamrotstiff.f. Without it Newton stopped at about 0.6 rad.
+A rotation prescribed for a beam in a nonlinear step is the rotation vector,
+as for a *RIGID BODY; before, the mean of projected angles was used.
+
+Needs 03-rigid-body-mpc, 09-coupling-on-edges, 10-tie-on-2d-and-1d-elements, 12-mpc-between-steps, 14-rotations-in-several-steps, 15-shell-rotations.
+
+Test beamturned: eigenfrequencies of a cantilever whose root was turned by
+0.5 rad (needs 12-mpc-between-steps as well; does not converge in version 2.24).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+diff --git a/src/CalculiX.h b/src/CalculiX.h
+index f6a7b48..4b5310c 100644
+--- a/src/CalculiX.h
++++ b/src/CalculiX.h
+@@ -338,6 +338,16 @@ void FORTRAN(basis,(double *x,double *y,double *z,double *xo,double *yo,
+ void biosav(ITG *ipkon,ITG *kon,char *lakon,ITG *ne,double *co,
+             double *qfx,double *h0,ITG *mi,ITG *inomat,ITG *nk);
+ 
++void FORTRAN(beamrotasym,(ITG *ipompc,ITG *nodempc,char *labmpc,ITG *nmpc,
++			  ITG *ikboun,ITG *nboun,ITG *nodeforc,double *xforc,
++			  ITG *nforc,ITG *nasym));
++
++void FORTRAN(beamrotstiff,(double *co,double *vold,ITG *ipompc,ITG *nodempc,
++			   double *coefmpc,ITG *nodempcref,char *labmpc,
++			   ITG *nmpc,ITG *ikboun,ITG *nboun,double *fmpc,
++			   double *fext,double *xmom,double *ad,double *au,ITG *nactdof,
++			   ITG *jq,ITG *irow,ITG *nzs,ITG *nasym,ITG *mi));
++
+ void FORTRAN(biotsavart,(ITG *ipkon,ITG *kon,char *lakon,ITG *ne,double *co,
+                          double *qfx,double *h0,ITG *mi,ITG *nka,ITG *nkb));
+ 
+diff --git a/src/Makefile.inc b/src/Makefile.inc
+index d289016..679a303 100644
+--- a/src/Makefile.inc
++++ b/src/Makefile.inc
+@@ -45,6 +45,11 @@ beamextscheme.f \
+ beamgeneralsections.f \
+ beamintscheme.f \
+ beammpc.f \
++beamrotasym.f \
++beamrotini.f \
++beamrotpivot.f \
++beamrotstiff.f \
++beamsectionrot.f \
+ beamsections.f \
+ biotsavart.f \
+ bodyadd.f \
+diff --git a/src/beamrotasym.f b/src/beamrotasym.f
+new file mode 100644
+index 0000000..642c3fe
+--- /dev/null
++++ b/src/beamrotasym.f
+@@ -0,0 +1,84 @@
++!
++!     CalculiX - A 3-dimensional finite element program
++!              Copyright (C) 1998-2026 Guido Dhondt
++!
++!     This program is free software; you can redistribute it and/or
++!     modify it under the terms of the GNU General Public License as
++!     published by the Free Software Foundation(version 2);
++!     
++!
++!     This program is distributed in the hope that it will be useful,
++!     but WITHOUT ANY WARRANTY; without even the implied warranty of 
++!     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the 
++!     GNU General Public License for more details.
++!
++!     You should have received a copy of the GNU General Public License
++!     along with this program; if not, write to the Free Software
++!     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++!
++      subroutine beamrotasym(ipompc,nodempc,labmpc,nmpc,ikboun,nboun,
++     &     nodeforc,xforc,nforc,nasym)
++!
++!     checks whether a beam section is loaded by a moment. If so, the
++!     stiffness matrix is asymmetric: nasym=1
++!
++!     Reason: the axis of a moment applied to a beam section is fixed
++!     in space. If the section is turned by dw this moment does not
++!     change, but the work it does depends on the order of the
++!     rotations (rotations do not commute), i.e. there is no potential
++!     and the derivative dc/du in beamrotstiff.f is not symmetric. The
++!     asymmetric part is not small: leaving it out yields an error
++!     which is multiplied in every iteration by about
++!
++!         0.5*M*L/sqrt(E*I*G*J)
++!
++!     for a cantilever beam (length L, stiffness E*I about the axis
++!     orthogonal to M and to the beam, torsional stiffness G*J).
++!
++!     INPUT:
++!
++!     nodeforc,xforc     node and value of the point loads
++!
++!     OUTPUT:
++!
++!     nasym              set to 1 if a beam section is loaded by a
++!                        moment, else unchanged
++!
++      implicit none
++!
++      character*20 labmpc(*)
++!
++      integer ipompc(*),nodempc(3,*),nmpc,ikboun(*),nboun,
++     &     nodeforc(2,*),nforc,nasym,i,j,index,noderot,idof,id
++!
++      real*8 xforc(*)
++!
++      do i=1,nmpc
++        if(labmpc(i)(1:10).ne.'MEANROTBSB') cycle
++!
++!       rotation node: term 13 of the MPC
++!
++        index=ipompc(i)
++        do j=1,12
++          index=nodempc(3,index)
++        enddo
++        noderot=nodempc(1,index)
++!
++!       a moment has no effect if the rotation is prescribed
++!
++        idof=8*(noderot-1)+1
++        call nident(ikboun,idof,nboun,id)
++        if(id.gt.0) then
++          if(ikboun(id).eq.idof) cycle
++        endif
++!
++        do j=1,nforc
++          if((nodeforc(1,j).eq.noderot).and.(xforc(j).ne.0.d0)) then
++            nasym=1
++            return
++          endif
++        enddo
++      enddo
++!
++      return
++      end
+diff --git a/src/beamrotini.f b/src/beamrotini.f
+new file mode 100644
+index 0000000..9e0932c
+--- /dev/null
++++ b/src/beamrotini.f
+@@ -0,0 +1,55 @@
++!
++!     CalculiX - A 3-dimensional finite element program
++!              Copyright (C) 1998-2026 Guido Dhondt
++!
++!     This program is free software; you can redistribute it and/or
++!     modify it under the terms of the GNU General Public License as
++!     published by the Free Software Foundation(version 2);
++!     
++!
++!     This program is distributed in the hope that it will be useful,
++!     but WITHOUT ANY WARRANTY; without even the implied warranty of 
++!     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the 
++!     GNU General Public License for more details.
++!
++!     You should have received a copy of the GNU General Public License
++!     along with this program; if not, write to the Free Software
++!     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++!
++      subroutine beamrotini(nodeangle,nodesec,co,vold,mi)
++!
++!     initial value of the angle dof of a new mean rotation MPC in a
++!     beam node: the actual rotation of the section about the axis
++!     of the MPC (coordinates of node nodeangle).
++!
++!     Without this value the angle would start from zero if the MPC
++!     is created after the beam has been deformed in a previous
++!     step, i.e. the section would jump back in the first increment.
++!
++!     nodesec(1..4) are the corner nodes of the expanded section
++!
++      implicit none
++!
++      integer nodeangle,nodesec(4),mi(*),i,j
++!
++      real*8 co(3,*),vold(0:mi(2),*),p(3,4),y(3,4),c(3,4),cgp,cgy,phi
++!
++      do j=1,3
++        cgp=0.d0
++        cgy=0.d0
++        do i=1,4
++          p(j,i)=co(j,nodesec(i))
++          y(j,i)=p(j,i)+vold(j,nodesec(i))
++          cgp=cgp+p(j,i)/4.d0
++          cgy=cgy+y(j,i)/4.d0
++        enddo
++        do i=1,4
++          p(j,i)=p(j,i)-cgp
++          y(j,i)=y(j,i)-cgy
++        enddo
++      enddo
++      call beamsectionrot(p,y,co(1,nodeangle),0,c,phi)
++      vold(1,nodeangle)=phi
++!
++      return
++      end
+diff --git a/src/beamrotpivot.f b/src/beamrotpivot.f
+new file mode 100644
+index 0000000..f619310
+--- /dev/null
++++ b/src/beamrotpivot.f
+@@ -0,0 +1,155 @@
++!
++!     CalculiX - A 3-dimensional finite element program
++!              Copyright (C) 1998-2026 Guido Dhondt
++!
++!     This program is free software; you can redistribute it and/or
++!     modify it under the terms of the GNU General Public License as
++!     published by the Free Software Foundation(version 2);
++!     
++!
++!     This program is distributed in the hope that it will be useful,
++!     but WITHOUT ANY WARRANTY; without even the implied warranty of 
++!     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the 
++!     GNU General Public License for more details.
++!
++!     You should have received a copy of the GNU General Public License
++!     along with this program; if not, write to the Free Software
++!     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++!
++      subroutine beamrotpivot(ipompc,nodempc,coefmpc,labmpc,nmpc,
++     &     ikmpc,ilmpc,ikboun,nboun,indexmax)
++!
++!     dependent term of the mean rotation MPC nmpc of a beam section
++!
++!     Up to three rotation MPC's can be defined in one beam node, all
++!     of them on the same four corner nodes. Their dependent terms
++!     must be independent of each other, else the MPC's cannot be
++!     solved for them (zero pivot in cascade.c). Therefore, the
++!     dependent terms of the rotation MPC's which were already defined
++!     in this node are first eliminated from the new MPC (Gauss) and
++!     a large remaining coefficient is taken.
++!
++!     The last corner node is left to the translational MPC's
++!     u_1+u_2+u_3+u_4=4*u. These may or may not be present, so the
++!     coefficient is checked without (m=1) and with (m=2) elimination
++!     of the last node; the smaller one counts.
++!
++!     OUTPUT:
++!
++!     indexmax           position of the dependent term in nodempc
++!                        (0 if there is none)
++!
++      implicit none
++!
++      character*20 labmpc(*)
++!
++      integer ipompc(*),nodempc(3,*),nmpc,ikmpc(*),ilmpc(*),ikboun(*),
++     &     nboun,indexmax,index,i,j,k,l,m,n,id,impc,idof(12),iterm(12),
++     &     mpc(10),ipiv(10)
++!
++      real*8 coefmpc(*),row(12,10),w(9,10),score(9),amax,fac
++!
++!     terms of the new MPC: 3 dofs in each of the 4 corner nodes
++!
++      index=ipompc(nmpc)
++      amax=0.d0
++      do i=1,12
++        idof(i)=8*(nodempc(1,index)-1)+nodempc(2,index)
++        iterm(i)=index
++        amax=max(amax,dabs(coefmpc(index)))
++        index=nodempc(3,index)
++      enddo
++!
++!     n rotation MPC's already defined in this node, in the order of
++!     their definition; a dof used in any MPC or SPC gets a negative
++!     score
++!
++      n=0
++      do i=1,9
++        score(i)=1.d30
++        call nident(ikboun,idof(i),nboun,id)
++        if(id.gt.0) then
++          if(ikboun(id).eq.idof(i)) score(i)=-1.d0
++        endif
++        call nident(ikmpc,idof(i),nmpc-1,id)
++        if(id.gt.0) then
++          if(ikmpc(id).eq.idof(i)) then
++            score(i)=-1.d0
++            impc=ilmpc(id)
++            if(labmpc(impc)(1:10).eq.'MEANROTBSB') then
++              n=n+1
++              j=n
++              do
++                if(j.eq.1) exit
++                if(mpc(j-1).lt.impc) exit
++                mpc(j)=mpc(j-1)
++                ipiv(j)=ipiv(j-1)
++                j=j-1
++              enddo
++              mpc(j)=impc
++              ipiv(j)=i
++            endif
++          endif
++        endif
++      enddo
++      mpc(n+1)=nmpc
++!
++      do l=1,n+1
++        do i=1,12
++          row(i,l)=0.d0
++        enddo
++        index=ipompc(mpc(l))
++        do
++          if(index.eq.0) exit
++          k=8*(nodempc(1,index)-1)+nodempc(2,index)
++          do i=1,12
++            if(idof(i).eq.k) row(i,l)=row(i,l)+coefmpc(index)
++          enddo
++          index=nodempc(3,index)
++        enddo
++      enddo
++!
++      do m=1,2
++        do l=1,n+1
++          do i=1,9
++            w(i,l)=row(i,l)
++            if(m.eq.2) w(i,l)=w(i,l)-row(10+mod(i-1,3),l)
++          enddo
++        enddo
++        do l=1,n
++          if(dabs(w(ipiv(l),l)).lt.1.d-10*amax) cycle
++          do k=l+1,n+1
++            fac=w(ipiv(l),k)/w(ipiv(l),l)
++            do i=1,9
++              w(i,k)=w(i,k)-fac*w(i,l)
++            enddo
++          enddo
++        enddo
++        do i=1,9
++          score(i)=min(score(i),dabs(w(i,n+1)))
++        enddo
++      enddo
++!
++!     largest coefficient in the first corner node which has a
++!     coefficient of at least 10 % of the overall maximum
++!
++      indexmax=0
++      fac=0.d0
++      do i=1,9
++        fac=max(fac,score(i))
++      enddo
++      if(fac.lt.1.d-5*amax) return
++      amax=0.1d0*fac
++!
++      do i=1,9
++        if(score(i).ge.amax) then
++          if((indexmax.eq.0).or.(score(i).gt.amax)) then
++            amax=score(i)
++            indexmax=iterm(i)
++          endif
++        endif
++        if((mod(i,3).eq.0).and.(indexmax.ne.0)) exit
++      enddo
++!
++      return
++      end
+diff --git a/src/beamrotstiff.f b/src/beamrotstiff.f
+new file mode 100644
+index 0000000..70aabb3
+--- /dev/null
++++ b/src/beamrotstiff.f
+@@ -0,0 +1,257 @@
++!
++!     CalculiX - A 3-dimensional finite element program
++!              Copyright (C) 1998-2026 Guido Dhondt
++!
++!     This program is free software; you can redistribute it and/or
++!     modify it under the terms of the GNU General Public License as
++!     published by the Free Software Foundation(version 2);
++!     
++!
++!     This program is distributed in the hope that it will be useful,
++!     but WITHOUT ANY WARRANTY; without even the implied warranty of 
++!     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the 
++!     GNU General Public License for more details.
++!
++!     You should have received a copy of the GNU General Public License
++!     along with this program; if not, write to the Free Software
++!     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++!
++      subroutine beamrotstiff(co,vold,ipompc,nodempc,coefmpc,
++     &     nodempcref,labmpc,nmpc,ikboun,nboun,fmpc,fext,xmom,ad,au,
++     &     nactdof,jq,irow,nzs,nasym,mi)
++!
++!     geometric stiffness of the mean rotation MPC's of beam sections
++!     (contribution to the tangent stiffness matrix)
++!
++!     Let phi(u) be the rotation of the beam section and c=dphi/du
++!     its derivative with respect to the displacements of the four
++!     corner nodes (beamsectionrot.f). A moment M belonging to phi
++!     leads to the following forces in the corner nodes:
++!
++!         F = M*c(u)
++!
++!     If the section rotates these forces change by M*(dc/du)*du.
++!     This is not covered by the stiffness of the elements. So
++!
++!         K = -M*dc/du
++!
++!     has to be added to the stiffness matrix. Without this term the
++!     equilibrium iterations diverge as soon as M is large enough,
++!     no matter how small the increment is.
++!
++!     dc/du is determined by central differences. All corner nodes
++!     belong to one and the same element: no new terms are created in
++!     the matrix.
++!
++!     If phi is prescribed, dc/du is the matrix of second derivatives
++!     of phi and symmetric. A moment about an axis fixed in space is
++!     not conservative and dc/du is not symmetric (cf. beamrotasym.f).
++!     If the equation system is symmetric (nasym=0) the symmetric part
++!     is taken.
++!
++!     INPUT:
++!
++!     nodempc,coefmpc    actual MPC's (cascaded, if necessary)
++!     nodempcref         MPC's before cascading
++!     fmpc               force in the MPC's
++!     fext               external forces
++!     nasym              0: symmetric matrix, 1: asymmetric matrix
++!
++!     OUTPUT:
++!
++!     ad,au              stiffness matrix
++!     xmom               work field: moment in the rotation nodes
++!
++      implicit none
++!
++      character*20 labmpc(*)
++!
++      integer mi(*),ipompc(*),nodempc(3,*),nodempcref(3,*),nmpc,
++     &     ikboun(*),nboun,nactdof(0:mi(2),*),jq(*),irow(*),nzs(3),
++     &     nasym,i,j,k,l,m,n,index,node(4),noderot,idof,id,iload,
++     &     idof1,idof2,index1,index2,ist1,ist2,i0
++!
++      real*8 co(3,*),vold(0:mi(2),*),coefmpc(*),fmpc(*),fext(*),
++     &     xmom(*),ad(*),au(*),p(3,4),y(3,4),yh(3,4),aa(3),cg(3),cu(3),
++     &     c1(3,4),c2(3,4),dc(12,12),phi,h,dd,val,coef1,coef2,value
++!
++      i0=0
++      ist1=0
++      ist2=0
++!
++!     initialization of the moments in the rotation nodes
++!
++      n=0
++      do i=1,nmpc
++        if(labmpc(i)(1:10).ne.'MEANROTBSB') cycle
++        n=n+1
++        index=ipompc(i)
++        do j=1,12
++          index=nodempcref(3,index)
++        enddo
++        xmom(nodempcref(1,index))=0.d0
++      enddo
++      if(n.eq.0) return
++!
++!     moment in the rotation nodes: due to the cascading a rotation
++!     node may be part of several MPC's. Direction 1 of this node is
++!     the rotation (2 is the nonhomogeneous term)
++!
++      do i=1,nmpc
++        index=ipompc(i)
++        if(nodempc(2,index).gt.3) cycle
++        do
++          index=nodempc(3,index)
++          if(index.eq.0) exit
++          if(nodempc(2,index).ne.1) cycle
++          noderot=nodempc(1,index)
++          xmom(noderot)=xmom(noderot)-coefmpc(index)*fmpc(i)
++        enddo
++      enddo
++!
++      do i=1,nmpc
++        if(labmpc(i)(1:10).ne.'MEANROTBSB') cycle
++!
++!       corner nodes and rotation node
++!
++        index=ipompc(i)
++        do k=1,4
++          node(k)=nodempcref(1,index)
++          do j=1,3
++            index=nodempcref(3,index)
++          enddo
++        enddo
++        noderot=nodempcref(1,index)
++!
++!       iload=0: rotation prescribed; iload=1: moment (cf.
++!       umpc_mean_rot.f)
++!
++        iload=1
++        idof=8*(noderot-1)+1
++        call nident(ikboun,idof,nboun,id)
++        if(id.gt.0) then
++          if(ikboun(id).eq.idof) iload=0
++        endif
++!
++!       if the moment is given it is not taken from the MPC forces:
++!       these are not in equilibrium with it at the start of an
++!       increment
++!
++        if((iload.eq.1).and.(nactdof(1,noderot).gt.0)) then
++          xmom(noderot)=fext(nactdof(1,noderot))
++        endif
++        if(xmom(noderot).eq.0.d0) cycle
++!
++!       undeformed and deformed position relative to the center of
++!       gravity
++!
++        dd=dsqrt(co(1,noderot)**2+co(2,noderot)**2+co(3,noderot)**2)
++        do j=1,3
++          aa(j)=co(j,noderot)/dd
++          cg(j)=0.d0
++          cu(j)=0.d0
++          do k=1,4
++            cg(j)=cg(j)+co(j,node(k))/4.d0
++            cu(j)=cu(j)+vold(j,node(k))/4.d0
++          enddo
++        enddo
++        dd=0.d0
++        do k=1,4
++          do j=1,3
++            p(j,k)=co(j,node(k))-cg(j)
++            y(j,k)=p(j,k)+vold(j,node(k))-cu(j)
++            dd=dd+p(j,k)**2
++          enddo
++        enddo
++        h=1.d-5*dsqrt(dd)
++!
++!       change of c for a displacement +-h of node k in direction j
++!
++        do k=1,4
++          do j=1,3
++            do n=1,2
++              do m=1,4
++                do l=1,3
++                  yh(l,m)=y(l,m)
++                enddo
++                yh(j,m)=yh(j,m)-h/4.d0
++              enddo
++              yh(j,k)=yh(j,k)+h
++              if(n.eq.1) then
++                call beamsectionrot(p,yh,aa,iload,c1,phi)
++              else
++                call beamsectionrot(p,yh,aa,iload,c2,phi)
++              endif
++              h=-h
++            enddo
++            do m=1,4
++              do l=1,3
++                dc(3*m-3+l,3*k-3+j)=(c1(l,m)-c2(l,m))/(2.d0*h)
++              enddo
++            enddo
++          enddo
++        enddo
++!
++!       adding -M*dc/du to the stiffness matrix; a dependent dof is
++!       replaced by the independent terms of its MPC (loops over index1
++!       and index2). Dofs in SPC's do not contribute.
++!
++        do m=1,12
++          do n=1,12
++            val=-xmom(noderot)*dc(m,n)
++            if(nasym.eq.0) val=(val-xmom(noderot)*dc(n,m))/2.d0
++!
++            index1=0
++            idof1=nactdof(mod(m-1,3)+1,node((m+2)/3))
++            if((idof1.lt.0).and.(mod(-idof1,2).eq.1)) then
++              ist1=ipompc((-idof1+1)/2)
++              index1=nodempc(3,ist1)
++            endif
++            coef1=1.d0
++!
++            do
++              if(index1.gt.0) then
++                idof1=nactdof(nodempc(2,index1),nodempc(1,index1))
++                coef1=-coefmpc(index1)/coefmpc(ist1)
++              endif
++!
++              index2=0
++              idof2=nactdof(mod(n-1,3)+1,node((n+2)/3))
++              if((idof2.lt.0).and.(mod(-idof2,2).eq.1)) then
++                ist2=ipompc((-idof2+1)/2)
++                index2=nodempc(3,ist2)
++              endif
++              coef2=1.d0
++!
++              do
++                if(index2.gt.0) then
++                  idof2=nactdof(nodempc(2,index2),nodempc(1,index2))
++                  coef2=-coefmpc(index2)/coefmpc(ist2)
++                endif
++!
++                if((idof1.gt.0).and.(idof2.gt.0)) then
++                  value=coef1*coef2*val
++                  if(nasym.eq.1) then
++                    call add_sm_st_as(au,ad,jq,irow,idof1,idof2,
++     &                   value,i0,i0,nzs)
++                  elseif(idof1.ge.idof2) then
++                    call add_sm_st(au,ad,jq,irow,idof1,idof2,
++     &                   value,i0,i0)
++                  endif
++                endif
++!
++                if(index2.eq.0) exit
++                index2=nodempc(3,index2)
++                if(index2.eq.0) exit
++              enddo
++!
++              if(index1.eq.0) exit
++              index1=nodempc(3,index1)
++              if(index1.eq.0) exit
++            enddo
++          enddo
++        enddo
++      enddo
++!
++      return
++      end
+diff --git a/src/beamsectionrot.f b/src/beamsectionrot.f
+new file mode 100644
+index 0000000..8377ca8
+--- /dev/null
++++ b/src/beamsectionrot.f
+@@ -0,0 +1,192 @@
++!
++!     CalculiX - A 3-dimensional finite element program
++!              Copyright (C) 1998-2026 Guido Dhondt
++!
++!     This program is free software; you can redistribute it and/or
++!     modify it under the terms of the GNU General Public License as
++!     published by the Free Software Foundation(version 2);
++!     
++!
++!     This program is distributed in the hope that it will be useful,
++!     but WITHOUT ANY WARRANTY; without even the implied warranty of 
++!     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the 
++!     GNU General Public License for more details.
++!
++!     You should have received a copy of the GNU General Public License
++!     along with this program; if not, write to the Free Software
++!     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++!
++      subroutine beamsectionrot(p,y,aa,iload,c,phi)
++!
++!     component phi about the axis aa of the rotation of a beam
++!     section and its derivatives c with respect to the displacements
++!     of the four corner nodes of the section
++!
++!     The section rotation is the rotation matrix R which maps the
++!     undeformed corner positions p_i as closely as possible (least
++!     squares) onto the deformed positions y_i, i.e.
++!
++!         sum_i (r_i x y_i) = 0,   r_i=R.p_i                     (1)
++!
++!     psi is the rotation vector of R and phi=aa.psi. The variation
++!     of (1) for a small extra rotation dw and displacements du_i is
++!
++!         K.dw = sum_i (r_i x du_i),
++!         K = sum_i [(r_i.y_i)*I-r_i y_i^T]                      (2)
++!
++!     so that dphi = b.dw = sum_i [(K^(-1).b) x r_i].du_i.
++!
++!     For small rotations R=I, K is the matrix of second moments of
++!     the corner nodes and phi is linear in aa: any axis can be used,
++!     not only an axis of symmetry of the section.
++!
++!     INPUT:
++!
++!     p(3,1..4)          undeformed position of the corner nodes
++!                        relative to their center of gravity
++!     y(3,1..4)          deformed position of the corner nodes
++!                        relative to their center of gravity
++!     aa(3)              unit vector along the rotation axis
++!     iload              0: phi is prescribed (or linear calculation)
++!                        1: phi is loaded by a moment
++!
++!     OUTPUT:
++!
++!     c(3,1..4)          derivative of phi w.r.t. the displacements
++!     phi                actual value of phi (radians)
++!
++      implicit none
++!
++      integer iload,i,j,k,iter,ipiv(3),info
++!
++      real*8 p(3,4),y(3,4),aa(3),c(3,4),phi,r(3,4),rot(3,3),dr(3,3),
++     &     ak(3,3),b(3),dw(3),psi(3),v(3),th,eta,dd,ry
++!
++      do i=1,3
++        do j=1,3
++          rot(i,j)=0.d0
++        enddo
++        rot(i,i)=1.d0
++      enddo
++!
++!     iterating to satisfy (1), starting from R=I
++!
++      do iter=1,50
++        do i=1,4
++          do j=1,3
++            r(j,i)=rot(j,1)*p(1,i)+rot(j,2)*p(2,i)+rot(j,3)*p(3,i)
++          enddo
++        enddo
++!
++        do j=1,3
++          dw(j)=0.d0
++          do k=1,3
++            ak(j,k)=0.d0
++          enddo
++        enddo
++        do i=1,4
++          ry=r(1,i)*y(1,i)+r(2,i)*y(2,i)+r(3,i)*y(3,i)
++          dw(1)=dw(1)+r(2,i)*y(3,i)-r(3,i)*y(2,i)
++          dw(2)=dw(2)+r(3,i)*y(1,i)-r(1,i)*y(3,i)
++          dw(3)=dw(3)+r(1,i)*y(2,i)-r(2,i)*y(1,i)
++          do j=1,3
++            do k=1,3
++              ak(j,k)=ak(j,k)-r(j,i)*y(k,i)
++            enddo
++            ak(j,j)=ak(j,j)+ry
++          enddo
++        enddo
++!
++!       converged: ak is the matrix K in (2)
++!
++        dd=ak(1,1)+ak(2,2)+ak(3,3)
++        if((dabs(dw(1))+dabs(dw(2))+dabs(dw(3)).le.1.d-14*dabs(dd))
++     &       .or.(iter.eq.50)) exit
++!
++!       correction of the rotation. The second moments of the
++!       rotated undeformed section are used here: they are positive
++!       definite for any deformation
++!
++        do j=1,3
++          do k=1,3
++            ak(j,k)=0.d0
++          enddo
++        enddo
++        do i=1,4
++          ry=r(1,i)**2+r(2,i)**2+r(3,i)**2
++          do j=1,3
++            do k=1,3
++              ak(j,k)=ak(j,k)-r(j,i)*r(k,i)
++            enddo
++            ak(j,j)=ak(j,j)+ry
++          enddo
++        enddo
++        call dgesv(3,1,ak,3,ipiv,dw,3,info)
++        if(info.ne.0) then
++          write(*,*) '*ERROR in beamsectionrot: the corner nodes'
++          write(*,*) '       of a beam section lie on one line'
++          call exit(201)
++        endif
++        call rotationvectorinv(dr,dw)
++        do k=1,3
++          do j=1,3
++            v(j)=dr(j,1)*rot(1,k)+dr(j,2)*rot(2,k)+dr(j,3)*rot(3,k)
++          enddo
++          do j=1,3
++            rot(j,k)=v(j)
++          enddo
++        enddo
++      enddo
++!
++!     rotation vector (from sine and cosine: accurate for small
++!     angles; the angle has to be smaller than pi)
++!
++      psi(1)=(rot(3,2)-rot(2,3))/2.d0
++      psi(2)=(rot(1,3)-rot(3,1))/2.d0
++      psi(3)=(rot(2,1)-rot(1,2))/2.d0
++      dd=dsqrt(psi(1)**2+psi(2)**2+psi(3)**2)
++      th=datan2(dd,(rot(1,1)+rot(2,2)+rot(3,3)-1.d0)/2.d0)
++      if(dd.gt.1.d-20) then
++        do j=1,3
++          psi(j)=psi(j)*th/dd
++        enddo
++      endif
++      phi=aa(1)*psi(1)+aa(2)*psi(2)+aa(3)*psi(3)
++!
++!     A moment about aa has to give corner forces with the resulting
++!     moment aa: b=aa. If phi is prescribed the derivative of phi is
++!     needed: b=T^(-T).aa, where dw=T.dpsi:
++!     b=aa+(psi x aa)/2+eta*(psi x (psi x aa))
++!
++      do j=1,3
++        b(j)=aa(j)
++      enddo
++      if((iload.eq.0).and.(th.gt.0.d0)) then
++        if(th.gt.1.d-3) then
++          eta=(1.d0-th/(2.d0*dtan(th/2.d0)))/th**2
++        else
++          eta=1.d0/12.d0
++        endif
++        v(1)=psi(2)*aa(3)-psi(3)*aa(2)
++        v(2)=psi(3)*aa(1)-psi(1)*aa(3)
++        v(3)=psi(1)*aa(2)-psi(2)*aa(1)
++        b(1)=b(1)+v(1)/2.d0+eta*(psi(2)*v(3)-psi(3)*v(2))
++        b(2)=b(2)+v(2)/2.d0+eta*(psi(3)*v(1)-psi(1)*v(3))
++        b(3)=b(3)+v(3)/2.d0+eta*(psi(1)*v(2)-psi(2)*v(1))
++      endif
++!
++      call dgesv(3,1,ak,3,ipiv,b,3,info)
++      if(info.ne.0) then
++        write(*,*) '*ERROR in beamsectionrot: the rotation of a'
++        write(*,*) '       beam section cannot be determined'
++        call exit(201)
++      endif
++!
++      do i=1,4
++        c(1,i)=b(2)*r(3,i)-b(3)*r(2,i)
++        c(2,i)=b(3)*r(1,i)-b(1)*r(3,i)
++        c(3,i)=b(1)*r(2,i)-b(2)*r(1,i)
++      enddo
++!
++      return
++      end
+diff --git a/src/gen3dboun.f b/src/gen3dboun.f
+index bcc0118..5a38c62 100644
+--- a/src/gen3dboun.f
++++ b/src/gen3dboun.f
+@@ -807,10 +807,9 @@
+ !     
+             if(nodeang.eq.0) then
+ !     
+-!     specific label for mean rotations for beams and
+-!     shells
++!     specific label for mean rotations for beams
+ !     
+-              label='MEANROTBS           '
++              label='MEANROTBSB          '
+               write(27,*) 'a MEAN ROTATION MPC was generated in node ',
+      &             node
+               write(27,*) '                about the axis (',
+@@ -856,7 +855,10 @@
+ !     
+ !     end meanrotationmpc
+ !     
+-              if(nodeact.ne.-1) nodeang=nk
++              if(nodeact.ne.-1) then
++                nodeang=nk
++                call beamrotini(nodeang,knor(indexk+1),co,vold,mi)
++              endif
+             endif
+ !     
+ !     SPC angle term
+diff --git a/src/gen3dforc.f b/src/gen3dforc.f
+index e9d631a..73f0c59 100644
+--- a/src/gen3dforc.f
++++ b/src/gen3dforc.f
+@@ -718,6 +718,7 @@ c     vold(1,iexpnode)=alpha
+ !     shells
+ !     
+               label='MEANROTBS           '
++              if(lakon(ielem)(7:7).eq.'B') label(10:10)='B'
+               write(27,*) 'a MEAN ROTATION MPC was generated in node ',
+      &             node
+               write(27,*)
+@@ -761,7 +762,12 @@ c     vold(1,iexpnode)=alpha
+ !     
+ !     end meanrotationmpc
+ !     
+-              if(nodeact.ne.-1) nodeang=nk
++              if(nodeact.ne.-1) then
++                nodeang=nk
++                if(lakon(ielem)(7:7).eq.'B') then
++                  call beamrotini(nodeang,knor(indexk+1),co,vold,mi)
++                endif
++              endif
+             endif
+ !     
+ !     node in which the moment is applied: the angle node if the
+diff --git a/src/meanrotnodes.f b/src/meanrotnodes.f
+index 540e7a5..d653142 100644
+--- a/src/meanrotnodes.f
++++ b/src/meanrotnodes.f
+@@ -56,7 +56,7 @@
+           if(ikmpc(id).ne.idof) cycle
+           if(labmpc(ilmpc(id))(1:9).ne.'MEANROTBS') cycle
+           n=n+1
+-          read(labmpc(ilmpc(id))(10:20),'(i11)') list(n)
++          read(labmpc(ilmpc(id))(11:20),'(i10)') list(n)
+         enddo
+       enddo
+ !     
+diff --git a/src/nonlingeo.c b/src/nonlingeo.c
+index 953888b..3168cff 100644
+--- a/src/nonlingeo.c
++++ b/src/nonlingeo.c
+@@ -154,7 +154,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+     reltime,time,bet=0.,gam=0.,*aux2=NULL,dtime,*fini=NULL,
+     *fextini=NULL,*veini=NULL,*accini=NULL,*xstateini=NULL,
+     *ampli=NULL,scal1,*eei=NULL,*t1ini=NULL,pressureratio,
+-    *xbounini=NULL,dev,*xstiff=NULL,*stx=NULL,*stiini=NULL,
++    *xbounini=NULL,*xmom=NULL,dev,*xstiff=NULL,*stx=NULL,*stiini=NULL,
+     *enern=NULL,*coefmpc=NULL,*aux=NULL,*xstaten=NULL,
+     *coefmpcref=NULL,*enerini=NULL,*emn=NULL,alpham,betam,
+     *tarea=NULL,*tenv=NULL,*erad=NULL,*fnr=NULL,*fni=NULL,
+@@ -1555,6 +1555,15 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+               with C3D8R-elements icmd should not be set to 3 */
+   
+   if(*iexpl>1) icmd=3;
++
++  /* a moment on a beam section leads to an asymmetric matrix (not for
++     the iterative solvers, massless and mortar contact) */
++
++  if((iperturb[1]==1)&&(*iexpl<=1)&&(*isolver!=2)&&(*isolver!=3)&&
++     (*mortar!=-1)&&(*mortar<=1)){
++    FORTRAN(beamrotasym,(ipompc,(icascade==2)?nodempcref:nodempc,labmpc,nmpc,
++			 ikboun,nboun,nodeforc,xforc,nforc,&nasym));
++  }
+   
+   /**************************************************************/
+   /* starting the loop over the increments                      */
+@@ -2614,6 +2623,17 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+ 			 nset,imastload,pmastload);
+ 	}
+ 
++	/* geometric stiffness of the rotation MPC's of beam sections */
++
++	if((iperturb[1]==1)&&(*iexpl<=1)){
++	  NNEW(xmom,double,*nk);
++	  FORTRAN(beamrotstiff,(co,vold,ipompc,nodempc,coefmpc,
++				(icascade==2)?nodempcref:nodempc,labmpc,nmpc,
++				ikboun,nboun,fmpc,fext,xmom,ad,au,nactdof,
++				jq,irow,nzs,&nasym,mi));
++	  SFREE(xmom);
++	}
++
+ 	iperturb[0]=iperturb_sav[0];
+ 	iperturb[1]=iperturb_sav[1];
+ 
+diff --git a/src/nonlinmpc.f b/src/nonlinmpc.f
+index 0437085..2c30f0d 100644
+--- a/src/nonlinmpc.f
++++ b/src/nonlinmpc.f
+@@ -871,6 +871,12 @@ c     endif
+      &           aux(6*maxlenmpc+1),iaux,n,fmpc(ii),iit,idiscon,
+      &           iaux(maxlenmpc+1),ikmpc,nmpc,ikboun,nboun,
+      &           labmpc(ii))
++!     
++!     beam section loaded by a moment: the actual angle is stored
++!     
++            if(labmpc(ii)(8:10).eq.'BSB') then
++               vold(1,iaux(maxlenmpc+n))=aux(3*(maxlenmpc+n-1)+1)
++            endif
+          elseif(labmpc(ii)(1:4).eq.'DIST') then
+             call umpc_dist(aux,aux(3*maxlenmpc+1),const,
+      &           aux(6*maxlenmpc+1),iaux,n,fmpc(ii),iit,idiscon)
+diff --git a/src/restarts.f b/src/restarts.f
+index c5b5b36..cfe76b2 100644
+--- a/src/restarts.f
++++ b/src/restarts.f
+@@ -152,7 +152,7 @@
+ !     
+         do i=1,nmpc
+           if((labmpc(i)(1:9).eq.'MEANROTBS').and.
+-     &         (labmpc(i)(10:20).eq.' ')) then
++     &         (labmpc(i)(11:20).eq.' ')) then
+             write(*,*) '*ERROR in restarts: the restart file contains'
+             write(*,*) '       a truss, or a rotation or moment in a'
+             write(*,*) '       beam or shell node, and was written by'
+diff --git a/src/umpc_mean_rot.f b/src/umpc_mean_rot.f
+index a7a64bd..4817705 100644
+--- a/src/umpc_mean_rot.f
++++ b/src/umpc_mean_rot.f
+@@ -34,6 +34,7 @@
+ !
+ !     OUTPUT:
+ !
++!     u(1,n)             beam section loaded by a moment: actual angle
+ !     f                  Actual value of the mpc. If the mpc is
+ !                        exactly satisfied, this value is zero
+ !     a(n)               coefficients of the linearized mpc
+@@ -50,11 +51,11 @@
+ !
+       integer jdof(*),n,nkn,i,j,k,imax,iit,idiscon,node,nodeold,
+      &  nodemax,idirold,idirmax,jnode(*),idof,id,iold(3),inew(3),
+-     &  ikmpc(*),nmpc,ikboun(*),nboun,idir,nendnode
++     &  ikmpc(*),nmpc,ikboun(*),nboun,idir,nendnode,iload
+ !
+       real*8 x(3,*),u(3,*),f,a(*),aa(3),cgx(3),cgu(3),pi(3),b(3),
+      &  xi(3),dd,al,a1,amax,c1,c2,c3,c4,c9,c10,force,xcoef,
+-     &  transcoef(3),stdev
++     &  transcoef(3),stdev,pc(3,4),yc(3,4),c(3,4)
+ !
+       nkn=(n-1)/3
+       if(3*nkn.ne.n-1) then
+@@ -127,7 +128,39 @@ c      write(*,*) 'umpc_mean_rot stdev',stdev
+ !     calculating the partial derivatives and storing them in a
+ !
+       f=0.d0
++!
++!     beam section: rotation of the section as a whole. (The mean of
++!     the angles of the corner nodes used below is only correct if
++!     the axis is a symmetry axis of the section)
++!
++      if(label(8:10).eq.'BSB') then
++!
++!        the rotation is prescribed (SPC) or loaded by a moment
++!
++         iload=1
++         idof=8*(jnode(n)-1)+1
++         call nident(ikboun,idof,nboun,id)
++         if(id.gt.0) then
++            if(ikboun(id).eq.idof) iload=0
++         endif
++!
++         do i=1,4
++            do j=1,3
++               pc(j,i)=x(j,3*i-2)-cgx(j)
++               yc(j,i)=u(j,3*i-2)-cgu(j)+pc(j,i)
++            enddo
++         enddo
++         call beamsectionrot(pc,yc,aa,iload,c,f)
++         f=nkn*f
++         do i=1,4
++            do j=1,3
++               a(3*i-3+j)=nkn*c(j,i)
++            enddo
++         enddo
++      endif
++!
+       do i=1,nkn
++         if(label(8:10).eq.'BSB') exit
+ !
+ !        relative positions
+ !
+@@ -200,6 +233,16 @@ c      do j=1,n
+ c         write(*,*) 'umpc_mean_rot a ',a(j)
+ c      enddo
+       a(n)=-nkn
++!
++!     beam section loaded by a moment: the coefficients are chosen such
++!     that the corner forces have the right resultant (iload=1 in
++!     beamsectionrot.f); they are not the derivative of the angle. The
++!     angle is a result here: it is set to its actual value instead of
++!     correcting the displacements.
++!
++      if(label(8:10).eq.'BSB') then
++         if(iload.eq.1) u(1,n)=f/nkn
++      endif
+       f=f-nkn*u(1,n)
+ !
+ !     assigning the degrees of freedom
+diff --git a/src/usermpc.f b/src/usermpc.f
+index cf8eba6..61e693f 100644
+--- a/src/usermpc.f
++++ b/src/usermpc.f
+@@ -36,7 +36,8 @@
+      &  nendnode,ialeatoric
+ !
+       real*8 coefmpc(*),co(3,*),aa(3),dd,cgx(3),pi(3),c1,c4,c9,
+-     &  c10,amax,xcoef,transcoef(3),xboun(*),stdev,harvest
++     &  c10,amax,xcoef,transcoef(3),xboun(*),stdev,harvest,
++     &  pc(3,4),c(3,4),phi
+ !
+       save nodevector
+ !
+@@ -219,6 +220,33 @@
+ !           loop over all nodes belonging to the mean rotation MPC
+ !
+             index=ipompc(nmpc)
++!
++!           beam section: rotation of the section as a whole. (The
++!           mean of the angles of the corner nodes used below is only
++!           correct if the axis is a symmetry axis of the section)
++!
++            if(label(8:10).eq.'BSB') then
++               do i=1,4
++                  node=nodempc(1,index)
++                  do j=1,3
++                     pc(j,i)=co(j,node)-cgx(j)
++                     index=nodempc(3,index)
++                  enddo
++               enddo
++               call beamsectionrot(pc,pc,aa,0,c,phi)
++               index=ipompc(nmpc)
++               do i=1,4
++                  do j=1,3
++                     coefmpc(index)=nkn*c(j,i)
++                     index=nodempc(3,index)
++                  enddo
++               enddo
++!
++!              index is the angle term now: the loop below is left at
++!              once
++!
++            endif
++!
+             do
+                node=nodempc(1,index)
+                if(node.eq.nodevector) exit
+@@ -294,7 +322,7 @@ c               if(c1.lt.1.d-20) then
+ !           a later step (cf. meanrotnodes.f)
+ !
+             if(label(8:9).eq.'BS') then
+-               write(labmpc(nmpc)(10:20),'(i11)') nodevector
++               write(labmpc(nmpc)(11:20),'(i10)') nodevector
+             endif
+ !
+ !     assigning the degrees of freedom
+@@ -337,7 +365,11 @@ c               if(c1.lt.1.d-20) then
+ !
+ !           loop over all nodes - angle node - last regular node
+ !
+-            if(label(8:9).eq.'BS') then
++            if(label(8:10).eq.'BSB') then
++              nendnode=0
++              call beamrotpivot(ipompc,nodempc,coefmpc,labmpc,nmpc,
++     &             ikmpc,ilmpc,ikboun,nboun,indexmax)
++            elseif(label(8:9).eq.'BS') then
+               nendnode=nnodes-4
+             else
+               nendnode=nnodes-1
+diff --git a/test/beamrotmom.dat.ref b/test/beamrotmom.dat.ref
+new file mode 100644
+index 0000000..37cffe6
+--- /dev/null
++++ b/test/beamrotmom.dat.ref
+@@ -0,0 +1,10 @@
++
++                        S T E P       1
++
++
++                                INCREMENT     7
++
++
++ displacements (vx,vy,vz) for set NTIP and time  0.1000000E+01
++
++        41  1.962567E+01  4.314781E+00  1.321101E+00
+diff --git a/test/beamrotmom.inp b/test/beamrotmom.inp
+new file mode 100644
+index 0000000..4a296d3
+--- /dev/null
++++ b/test/beamrotmom.inp
+@@ -0,0 +1,86 @@
++** issue 124: cantilever beam, axis and section in a general direction, loaded at the tip by a moment with three
++** components, large rotations. Quadratic convergence is only obtained if the geometric stiffness of the mean
++** rotation MPC of the beam section is part of the (asymmetric) stiffness matrix
++*NODE, NSET=NALL
++1, 0, 0, 0
++2, -0.077594111673, -1.75203966854, 1.78166667862
++3, -0.155188223346, -3.50407933708, 3.56333335723
++4, -0.232782335019, -5.25611900562, 5.34500003585
++5, -0.310376446692, -7.00815867417, 7.12666671446
++6, -0.387970558365, -8.76019834271, 8.90833339308
++7, -0.465564670038, -10.5122380112, 10.6900000717
++8, -0.543158781711, -12.2642776798, 12.4716667503
++9, -0.620752893384, -14.0163173483, 14.2533334289
++10, -0.698347005057, -15.7683570169, 16.0350001075
++11, -0.77594111673, -17.5203966854, 17.8166667862
++12, -0.853535228404, -19.272436354, 19.5983334648
++13, -0.931129340077, -21.0244760225, 21.3800001434
++14, -1.00872345175, -22.776515691, 23.161666822
++15, -1.08631756342, -24.5285553596, 24.9433335006
++16, -1.1639116751, -26.2805950281, 26.7250001792
++17, -1.24150578677, -28.0326346967, 28.5066668579
++18, -1.31909989844, -29.7846743652, 30.2883335365
++19, -1.39669401011, -31.5367140337, 32.0700002151
++20, -1.47428812179, -33.2887537023, 33.8516668937
++21, -1.55188223346, -35.0407933708, 35.6333335723
++22, -1.62947634513, -36.7928330394, 37.4150002509
++23, -1.70707045681, -38.5448727079, 39.1966669296
++24, -1.78466456848, -40.2969123764, 40.9783336082
++25, -1.86225868015, -42.048952045, 42.7600002868
++26, -1.93985279183, -43.8009917135, 44.5416669654
++27, -2.0174469035, -45.5530313821, 46.323333644
++28, -2.09504101517, -47.3050710506, 48.1050003226
++29, -2.17263512685, -49.0571107192, 49.8866670013
++30, -2.25022923852, -50.8091503877, 51.6683336799
++31, -2.32782335019, -52.5611900562, 53.4500003585
++32, -2.40541746186, -54.3132297248, 55.2316670371
++33, -2.48301157354, -56.0652693933, 57.0133337157
++34, -2.56060568521, -57.8173090619, 58.7950003943
++35, -2.63819979688, -59.5693487304, 60.576667073
++36, -2.71579390856, -61.3213883989, 62.3583337516
++37, -2.79338802023, -63.0734280675, 64.1400004302
++38, -2.8709821319, -64.825467736, 65.9216671088
++39, -2.94857624358, -66.5775074046, 67.7033337874
++40, -3.02617035525, -68.3295470731, 69.485000466
++41, -3.10376446692, -70.0815867417, 71.2666671446
++*ELEMENT, TYPE=B32, ELSET=EALL
++1, 1, 2, 3
++2, 3, 4, 5
++3, 5, 6, 7
++4, 7, 8, 9
++5, 9, 10, 11
++6, 11, 12, 13
++7, 13, 14, 15
++8, 15, 16, 17
++9, 17, 18, 19
++10, 19, 20, 21
++11, 21, 22, 23
++12, 23, 24, 25
++13, 25, 26, 27
++14, 27, 28, 29
++15, 29, 30, 31
++16, 31, 32, 33
++17, 33, 34, 35
++18, 35, 36, 37
++19, 37, 38, 39
++20, 39, 40, 41
++*NSET, NSET=NTIP
++41
++*MATERIAL, NAME=M
++*ELASTIC
++210000., 0.
++*BEAM SECTION, ELSET=EALL, MATERIAL=M, SECTION=RECT
++6., 10.
++0.571210263543, 0.572668025474, 0.588022250788
++*BOUNDARY
++1, 1, 6
++*STEP, NLGEOM, INC=1000
++*STATIC
++0.05, 1.
++*CLOAD
++41, 4, 83979.0794523
++41, 5, 162248.958305
++41, 6, 296103.58634
++*NODE PRINT, NSET=NTIP, GLOBAL=YES, FREQUENCY=100000
++U
++*END STEP
+diff --git a/test/beamturned.dat.ref b/test/beamturned.dat.ref
+new file mode 100644
+index 0000000..f677995
+--- /dev/null
++++ b/test/beamturned.dat.ref
+@@ -0,0 +1,125 @@
++
++                        S T E P       1
++
++
++                                INCREMENT     6
++
++
++ displacements (vx,vy,vz) for set NALL and time  0.1000000E+01
++
++         1  0.000000E+00  0.000000E+00  0.000000E+00
++         2 -9.181308E-02  1.829725E-15 -3.595692E-01
++         3 -1.836262E-01  6.346866E-15 -7.191383E-01
++         4 -2.754392E-01  1.307794E-14 -1.078707E+00
++         5 -3.672523E-01  2.163079E-14 -1.438277E+00
++         6 -4.590654E-01  3.145958E-14 -1.797846E+00
++         7 -5.508785E-01  4.281194E-14 -2.157415E+00
++         8 -6.426916E-01  5.527908E-14 -2.516984E+00
++         9 -7.345046E-01  6.798867E-14 -2.876553E+00
++
++                        S T E P       2
++
++
++     E I G E N V A L U E   O U T P U T
++
++ MODE NO    EIGENVALUE                       FREQUENCY   
++                                     REAL PART            IMAGINARY PART
++                           (RAD/TIME)      (CYCLES/TIME     (RAD/TIME)
++
++      1   0.5710755E+06   0.7556954E+03   0.1202727E+03   0.0000000E+00
++      2   0.1547291E+07   0.1243901E+04   0.1979731E+03   0.0000000E+00
++      3   0.2222126E+08   0.4713943E+04   0.7502474E+03   0.0000000E+00
++      4   0.5271413E+08   0.7260449E+04   0.1155536E+04   0.0000000E+00
++
++     P A R T I C I P A T I O N   F A C T O R S
++
++MODE NO.   X-COMPONENT     Y-COMPONENT     Z-COMPONENT     X-ROTATION      Y-ROTATION      Z-ROTATION
++
++      1  -0.3657950E-18  -0.1483769E-02   0.5613343E-15  -0.4292763E-17  -0.2441019E-14  -0.6481415E-02
++      2  -0.2198898E-17   0.5517798E-15   0.1483555E-02  -0.4404881E-17  -0.6498185E-02   0.2423341E-14
++      3   0.1621345E-18  -0.8258778E-03  -0.2576669E-17  -0.4543485E-16   0.2771282E-16  -0.1041302E-02
++      4   0.5712390E-17   0.2082603E-16   0.8407646E-03  -0.2749475E-14  -0.1038182E-02   0.5399935E-16
++
++     E F F E C T I V E   M O D A L   M A S S
++
++MODE NO.   X-COMPONENT     Y-COMPONENT     Z-COMPONENT     X-ROTATION      Y-ROTATION      Z-ROTATION
++
++      1   0.1338060E-36   0.2201570E-05   0.3150962E-30   0.1842781E-34   0.5958573E-29   0.4200874E-04
++      2   0.4835150E-35   0.3044610E-30   0.2200935E-05   0.1940298E-34   0.4222641E-04   0.5872583E-29
++      3   0.2628760E-37   0.6820741E-06   0.6639225E-35   0.2064325E-32   0.7680003E-33   0.1084311E-05
++      4   0.3263140E-34   0.4337237E-33   0.7068850E-06   0.7559611E-29   0.1077823E-05   0.2915930E-32
++TOTAL     0.3762665E-34   0.2883644E-05   0.2907820E-05   0.7561713E-29   0.4330423E-04   0.4309305E-04
++
++     T O T A L   E F F E C T I V E   M A S S
++
++           X-COMPONENT     Y-COMPONENT     Z-COMPONENT     X-ROTATION      Y-ROTATION      Z-ROTATION
++
++          0.3433333E-05   0.3661481E-05   0.3460000E-05   0.4425037E-06   0.4348833E-04   0.4330380E-04
++
++
++     F R A C T I O N   O F   T O T A L S
++
++           X-COMPONENT     Y-COMPONENT     Z-COMPONENT     X-ROTATION      Y-ROTATION      Z-ROTATION
++
++          0.1095922E-28   0.7875621E+00   0.8404105E+00   0.1708847E-22   0.9957667E+00   0.9951332E+00
++
++
++                    E I G E N V A L U E    N U M B E R     1
++
++
++ displacements (vx,vy,vz) for set NALL and time  0.2000000E+01
++
++         1  2.524355E-29 -3.155444E-30  6.310887E-30
++         2 -1.509903E-14 -2.704829E+01  1.165069E-11
++         3 -1.776357E-14 -1.020171E+02  4.174822E-11
++         4 -2.664535E-14 -2.151155E+02  8.587316E-11
++         5 -7.371881E-14 -3.568175E+02  1.397113E-10
++         6 -1.669775E-13 -5.183750E+02  1.990205E-10
++         7 -2.167155E-13 -6.919278E+02  2.604474E-10
++         8 -1.101341E-13 -8.714626E+02  3.215288E-10
++         9 -4.263256E-14 -1.052678E+03  3.826384E-10
++
++                    E I G E N V A L U E    N U M B E R     2
++
++
++ displacements (vx,vy,vz) for set NALL and time  0.2000000E+01
++
++         1  0.000000E+00 -1.577722E-30  1.262177E-29
++         2 -1.563194E-13  9.524025E-12  2.893329E+01
++         3 -3.215206E-13  3.622065E-11  1.047286E+02
++         4 -4.760636E-13  7.708368E-11  2.177388E+02
++         5 -6.750156E-13  1.295549E-10  3.586385E+02
++         6 -8.597567E-13  1.911250E-10  5.186594E+02
++         7 -1.033840E-12  2.585332E-10  6.901729E+02
++         8 -7.602807E-13  3.291557E-10  8.669278E+02
++         9 -4.476419E-13  3.993713E-10  1.044877E+03
++
++                    E I G E N V A L U E    N U M B E R     3
++
++
++ displacements (vx,vy,vz) for set NALL and time  0.2000000E+01
++
++         1  0.000000E+00  0.000000E+00  5.048710E-29
++         2 -1.421085E-14 -1.403570E+02  8.618107E-13
++         3  2.309264E-14 -4.304830E+02  2.366449E-12
++         4  3.197442E-14 -6.815348E+02  3.443212E-12
++         5 -3.730349E-14 -7.453587E+02  2.937308E-12
++         6  1.421085E-14 -5.641662E+02  2.606699E-13
++         7  3.552714E-15 -1.482223E+02 -3.711580E-12
++         8  2.700062E-13  4.188228E+02 -7.060811E-12
++         9  3.907985E-13  1.041170E+03 -9.534432E-12
++
++                    E I G E N V A L U E    N U M B E R     4
++
++
++ displacements (vx,vy,vz) for set NALL and time  0.2000000E+01
++
++         1  0.000000E+00 -1.615587E-27  6.462349E-27
++         2  8.952838E-13  5.954363E-13  1.654051E+02
++         3  1.769251E-12  2.326865E-12  4.505213E+02
++         4  2.476241E-12  4.057884E-12  6.808141E+02
++         5  3.002043E-12  6.175789E-12  7.307925E+02
++         6  3.417711E-12  8.732076E-12  5.420108E+02
++         7  3.836931E-12  8.142864E-12  1.372983E+02
++         8  3.922196E-12  4.484159E-12 -4.048479E+02
++         9  3.751666E-12 -1.236239E-12 -9.895978E+02
+diff --git a/test/beamturned.inp b/test/beamturned.inp
+new file mode 100644
+index 0000000..c55167d
+--- /dev/null
++++ b/test/beamturned.inp
+@@ -0,0 +1,46 @@
++**
++**   Structure: cantilever beam, root turned by 0.5 rad.
++**   Test objective: *FREQUENCY without PERTURBATION after a geometrically
++**   nonlinear step with a prescribed rotation. The eigenvalues are those
++**   of the undeformed cantilever (571075.5 and 1547291)
++**
++*NODE, NSET=NALL
++1, 0, 0, 0
++2, 0.75, 0, 0
++3, 1.5, 0, 0
++4, 2.25, 0, 0
++5, 3, 0, 0
++6, 3.75, 0, 0
++7, 4.5, 0, 0
++8, 5.25, 0, 0
++9, 6, 0, 0
++*ELEMENT, TYPE=B32, ELSET=BE
++1, 1, 2, 3
++2, 3, 4, 5
++3, 5, 6, 7
++4, 7, 8, 9
++*MATERIAL, NAME=MB
++*ELASTIC
++2000, 0.
++*DENSITY
++1.e-6
++*BEAM SECTION, ELSET=BE, MATERIAL=MB, SECTION=RECT
++0.6, 1.0
++0., 1, 0
++*STEP, NLGEOM, INC=1000
++*STATIC
++0.1, 1.
++*BOUNDARY
++1, 1, 1, 0
++1, 2, 2, 0
++1, 3, 3, 0
++1, 4, 4, 0
++1, 5, 5, 0.5
++1, 6, 6, 0
++*NODE PRINT, NSET=NALL, GLOBAL=YES, FREQUENCY=100000
++U
++*END STEP
++*STEP
++*FREQUENCY
++4
++*END STEP

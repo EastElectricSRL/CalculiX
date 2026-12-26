@@ -6,10 +6,17 @@
 
 **Cause.** `src/statics.f` does not start the nonlinear procedure for these springs.
 
-**Change.** `statics.f` starts it and `steps.f` resets it for the next step. `CalculiX.c` corrects the start value of the energy. `checkconvergence.c` no longer accepts a solution that is not finite.
+**Change.** `statics.f` starts it and `steps.f` resets it for the next step. `CalculiX.c` and `CalculiXstep.c` (the main program for calls from other programs) correct the start value of the energy. `checkconvergence.c` no longer accepts a solution that is not finite.
 
-**SPRING1 and SPRING2 also need [pull request 357](https://github.com/Dhondtguido/CalculiX/pull/357)** by JayMirzaei. I tested both together.
+**How the code works.**
+
+- `statics.f` gets `matname` as a new argument. `springs.f` stores a nonlinear spring as material `SPRING` with `nelcon(1,*)=-51`. Surface interactions and plastic materials can also have -51, so the name is needed. The test stands before the data line is read, because that part depends on `iperturb(1)`.
+- `iperturb(1)=4` starts the iterations, like 2 or 3. No other routine sets 4, so `steps.f` can recognize it and set it back to 0.
+- `CalculiX.c` and `CalculiXstep.c` set `sti` and `eme` to zero: the energy is summed from there.
+- `checkconvergence.c` also sets `uam` to 0. `nonlingeo.c` keeps the largest correction in it. This is a precaution: `prediction.c` sets `uam` back to 0 at the start of each attempt, except for massless contact.
+
+**SPRING1 and SPRING2 also need [pull request 357](https://github.com/Dhondtguido/CalculiX/pull/357)** by JayMirzaei, thank you. An unchanged copy is here: `pull-request-357.patch`, the same for 2.24 and master. I tested both together. Without 357 the tangent of these springs is wrong: the deck below gives u1 = 1.989 in step 1 and stops with an error in step 2.
 
 **Check.** `spring_two_steps.inp`, by hand: u1 = 2, force 50. ccx 2.22, 2.24 and master give 1.25 and 42.5; patched with 357: 2 and 50.
 
-**Limits.** A load above the end of the table now stops with an error; with NLGEOM and a solid next to the spring it can still give a huge value. `*VISCO` and `*COMPLEX FREQUENCY` are not tested.
+**Limits.** The change in `CalculiXstep.c` has no test. A load above the end of the table now stops with an error; with NLGEOM and a solid next to the spring it can still give a huge value. `*VISCO` and `*COMPLEX FREQUENCY` are not tested.

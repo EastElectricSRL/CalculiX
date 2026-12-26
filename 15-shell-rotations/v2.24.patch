@@ -1,0 +1,1184 @@
+From: east_electric <opensource@eastelectric.ro>
+Subject: [PATCH] Several rotational SPC's in one shell node (issue #64, reported by
+ sandervdbroek).
+
+If two rotations are prescribed in a shell node, the only direction in the
+shell plane which does not contain the free axis m is e = n x m (n = normal).
+One equation about e is generated (shellrotaxis.f, shellrotmpc.f). Before, the
+free rotation was blocked too, without a message.
+
+Needs 03-rigid-body-mpc, 09-coupling-on-edges, 10-tie-on-2d-and-1d-elements, 12-mpc-between-steps, 14-rotations-in-several-steps.
+Changes with respect to 14-rotations-in-several-steps:
+- if no axis is known yet for the node, the mean rotation MPC's of the
+  moments (gen3dforc.f) and of previous steps are looked up with
+  meanrotnodes.f and used. A moment and a rotation about the same axis in
+  one shell node no longer generate the same equation twice.
+- ne2boun contains angle nodes instead of SPC numbers. Therefore, it does not
+  have to be reset if SPC's are renumbered or removed: the changes of 14-rotations-in-several-steps
+  in boundarys.f and calinput.f are not needed any more.
+- meanroteq.f is not needed any more, shellrotaxis.f generates its equation.
+- test/rigidshell3.dat.ref: the rotation prescribed for the first time in
+  step 2 now starts from the rotation at the end of step 1, not from zero.
+  The end of the step is the same (U3=21.4415).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+diff --git a/src/Makefile.inc b/src/Makefile.inc
+index b2933d2..d289016 100644
+--- a/src/Makefile.inc
++++ b/src/Makefile.inc
+@@ -547,7 +547,6 @@ matrixassembles.f \
+ matvec.f \
+ matvec_struct.f \
+ maxdesvardisp.f \
+-meanroteq.f \
+ meanrotforc.f \
+ meanrotnodes.f \
+ mechmodel.f \
+@@ -815,6 +814,8 @@ shape8humass.f \
+ shape8q.f \
+ shape8qtilde.f \
+ shape8qtilde_lin.f \
++shellrotaxis.f \
++shellrotmpc.f \
+ shellnormal.f \
+ shellsections.f \
+ sigini.f \
+diff --git a/src/boundarys.f b/src/boundarys.f
+index 7c4427b..96b11b9 100644
+--- a/src/boundarys.f
++++ b/src/boundarys.f
+@@ -22,8 +22,7 @@
+      &     mpcfree,inotr,trab,ntrans,ikboun,ilboun,ikmpc,ilmpc,nk_,
+      &     co,labmpc,boun_flag,typeboun,istat,n,iline,ipol,
+      &     inl,ipoinp,inp,nam_,namtot_,namta,amta,nmethod,iperturb,
+-     &     iaxial,ipoinpc,vold,mi,iamplitudedefault,namtot,ier,itied,
+-     &     ne2boun,iponoel2dmax)
++     &     iaxial,ipoinpc,vold,mi,iamplitudedefault,namtot,ier,itied)
+ !     
+ !     reading the input deck: *BOUNDARY
+ !     
+@@ -48,8 +47,7 @@
+      &     ilmpc(*),nmpcold,id,idof,index1,ntrans,nk_,ipos,m,
+      &     iline,ipol,inl,ipoinp(2,*),inp(3,*),nam_,namtot,namtot_,
+      &     namta(3,*),idelay,nmethod,iperturb(*),lc,iaxial,ipoinpc(0:*),
+-     &     ktrue,mi(*),iglobstep,iamplitudedefault,ier,itied,
+-     &     ne2boun(2,*),iponoel2dmax
++     &     ktrue,mi(*),iglobstep,iamplitudedefault,ier,itied
+ !     
+       real*8 xboun(*),bounval,coefmpc(*),trab(7,*),co(3,*),amta(2,*),
+      &     vold(0:mi(2),*),a,b,c,dd,d1,d2,temp1,temp2,gradient    
+@@ -181,14 +179,6 @@
+           nboun=nbounnew
+           kflag=2
+           call isortii(ikboun,ilboun,nboun,kflag)
+-!     
+-!     the SPC's prescribing the mean rotations of shells were removed
+-!     as well: their indices are not valid any more
+-!     
+-          do j=1,iponoel2dmax
+-            ne2boun(1,j)=0
+-            ne2boun(2,j)=0
+-          enddo
+         elseif(textpart(i)(1:6).eq.'OP=NEW') then
+           write(*,*)
+      &         '*INFO reading *BOUNDARY: OP=NEW only makes sense'
+diff --git a/src/calinput.f b/src/calinput.f
+index ec793d2..665549f 100644
+--- a/src/calinput.f
++++ b/src/calinput.f
+@@ -341,7 +341,7 @@
+      &       nk_,co,labmpc,boun_flag,typeboun,istat,n,iline,
+      &       ipol,inl,ipoinp,inp,nam_,namtot_,namta,amta,nmethod,
+      &       iperturb,iaxial,ipoinpc,vold,mi,iamplitudedefault,
+-     &       namtot,ier,itied,ne2boun,iponoel2dmax)
++     &       namtot,ier,itied)
+         boun_flag=.true.
+ !     
+       elseif(textpart(1)(1:7).eq.'*BUCKLE') then
+diff --git a/src/gen3dboun.f b/src/gen3dboun.f
+index 49fb854..bcc0118 100644
+--- a/src/gen3dboun.f
++++ b/src/gen3dboun.f
+@@ -28,7 +28,7 @@
+ !     
+       implicit none
+ !     
+-      logical fixed
++      logical fixed,single
+ !     
+       character*1 type,typeboun(*)
+       character*8 lakon(*)
+@@ -44,16 +44,15 @@
+      &     newnode,idof,id,mpcfreenew,k,nam,nmethod,iperturb(*),
+      &     idepnodes(80),l,iexpnode,indexx,irefnode,imax,isol,
+      &     nod,impc,istep,nrhs,ipiv(3),info,m,mi(*),itr,idirref,nnode,
+-     &     ne2boun(2,*),ispc1,ispc2,node1,node2,ne,mpcfree,ndepnodes,
++     &     ne2boun(2,*),node1,ne,mpcfree,ndepnodes,
+      &     midfix(3,4),mpcfreeold,ialeatoric,itied,nang,iang(3),
+-     &     nodeang
++     &     nodeang,nfix,ifree
+ !     
+       real*8 xboun(*),xnor(*),coefmpc(*),trab(7,*),val,co(3,*),
+      &     xnoref(3),dmax,d(3,3),e(3,3,3),alpha,q(3),w(3),xn(3),
+      &     a1(3),a2(3),dd,c1,c2,c3,ww,c(3,3),vold(0:mi(2),*),a(3,3),
+      &     e1(3),e2(3),t1(3),b(3,3),x(3),y(3),fv1(3),dot,
+-     &     fv2(3),z(3,3),xi1,xi2,xi3,u(3,3),r(3,3),xnode,dot1,dot2,
+-     &     p(3),dotp,ddp,cosp,val2
++     &     fv2(3),z(3,3),xi1,xi2,xi3,u(3,3),r(3,3),xnode,dot1
+ !     
+       data d /1.d0,0.d0,0.d0,0.d0,1.d0,0.d0,0.d0,0.d0,1.d0/
+       data e /0.d0,0.d0,0.d0,0.d0,0.d0,-1.d0,0.d0,1.d0,0.d0,
+@@ -65,14 +64,21 @@
+       fixed=.false.
+ !     
+ !     remove any rotational value applied to shells
++!     
++!     ne2boun(1..2,i) contains the nodes of the angle dofs of the
++!     (at most two) mean rotation MPC's in shell node i. The SPC's
++!     on these dofs are looked up in ikboun: their number changes
++!     (or they disappear) if OP=NEW is used on a *BOUNDARY card
+ !     
+       do i=1,iponoel2dmax
+-        if(ne2boun(1,i).ne.0) then
+-          xboun(ne2boun(1,i))=0.d0
+-          if(ne2boun(2,i).ne.0) then
+-            xboun(ne2boun(2,i))=0.d0
++        do j=1,2
++          if(ne2boun(j,i).eq.0) cycle
++          idof=8*(ne2boun(j,i)-1)+1
++          call nident(ikboun,idof,nboun,id)
++          if(id.gt.0) then
++            if(ikboun(id).eq.idof) xboun(ilboun(id))=0.d0
+           endif
+-        endif
++        enddo
+       enddo
+ !     
+ !     global loop over all boundary conditions
+@@ -644,362 +650,141 @@
+ !     
+               if(dabs(dot).gt.0.999d0) cycle
+ !     
+-!     check for all applied rotations in this node
+-!     
+-!     idir1 is the dof the projection of which
+-!     corresponds to the first unit vector in the
+-!     shell plane (corresponds to ispc1)
+-!     
+-!     if one rotation is applied in this node, its
+-!     values is stored in SPC ispc1
+-!     if more than one rotation is applied in this node,
+-!     the value of the second rotation (only two are
+-!     possible in the shell plane) is stored in SPC ispc2
+-!     
+-!     p is the unit vector along the projection of the rotation
+-!     axis on the shell plane
+-!     
++!     the rotations applied in this node are taken into account
++!     by one or two mean rotation MPC's about axes in the shell
++!     plane. The nodes of their angle dofs are stored in
++!     ne2boun(1..2,node), the coordinates of these nodes are the
++!     components of the axes.
++!     
++!     one MPC (single=.true.) is needed if
++!     - only one rotation is applied
++!     - exactly two rotations are applied and the axis a(.,ifree)
++!     of the third, free rotation lies in the shell plane (e.g. a
++!     symmetry plane which is crossed by the shell). The rotation
++!     vector is th=val1*a1+val2*a2+c*a(.,ifree) with c unknown,
++!     so only the rotation about xn x a(.,ifree) is known; a
++!     second MPC would suppress c.
++!     
++!     If the free axis is inclined by more than about 37 degrees
++!     (sine 0.6) to the shell plane it is considered to be the
++!     drilling direction (no rotation about this axis) and both
++!     rotations in the shell plane are prescribed
++!     
++              nfix=0
++              ifree=0
+               do k=1,3
+-                p(k)=(a(k,idirref)-dot*xn(k))/dsqrt(1.d0-dot*dot)
+-              enddo
+-!     
+-!     mean rotation MPC's generated in a previous step (for a
+-!     rotation or a moment) are still active: if possible the SPC is
+-!     applied to their angle node; a second MPC for the same
+-!     rotation would be linearly dependent
+-!     
+-              if(ne2boun(1,node).eq.0) then
+-                call meanrotnodes(knor(indexk+1),3,ipompc,nodempc,
+-     &               nmpc,ikmpc,ilmpc,labmpc,nang,iang)
+-                nodeang=0
+-                do k=1,nang
+-                  if(dabs(p(1)*co(1,iang(k))+p(2)*co(2,iang(k))+
+-     &                 p(3)*co(3,iang(k))).gt.0.9999d0) nodeang=iang(k)
+-                enddo
+-!     
+-                if((nodeang.eq.0).and.(nang.gt.0)) then
+-!     
+-!     no MPC about p: if a rotation about another axis in the
+-!     shell plane is prescribed as well, any MPC can be taken
+-!     as first direction
+-!     
+-                  do k=1,3
+-                    if(k.eq.idirref) cycle
+-                    idof=8*(node-1)+3+k
+-                    call nident(ikboun,idof,nboun,id)
+-                    if(id.eq.0) cycle
+-                    if(ikboun(id).ne.idof) cycle
+-                    dotp=a(1,k)*xn(1)+a(2,k)*xn(2)+a(3,k)*xn(3)
+-                    if(dabs(dotp).gt.0.999d0) cycle
+-                    ddp=dsqrt(1.d0-dotp*dotp)
+-                    cosp=(a(1,k)*p(1)+a(2,k)*p(2)+a(3,k)*p(3))/ddp
+-                    if(dabs(cosp).lt.0.9999d0) nodeang=iang(1)
+-                  enddo
+-!     
+-!     only the rotation about p is prescribed; it depends
+-!     linearly on the two mean rotations which exist
+-!     
+-                  if((nodeang.eq.0).and.(nang.eq.2)) then
+-                    call meanroteq(p,iang,nodeang,ipompc,nodempc,
+-     &                   coefmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
+-     &                   labmpc,nk,nk_,co,vold,mi)
++                idof=8*(node-1)+3+k
++                call nident(ikboun,idof,nboun,l)
++                if(l.gt.0) then
++                  if(ikboun(l).eq.idof) then
++                    nfix=nfix+1
++                    cycle
+                   endif
+                 endif
+-!     
+-!     SPC with value zero; the actual value is added below
+-!     
+-                if(nodeang.ne.0) then
+-                  idir=1
+-                  type='B'
+-                  val2=0.d0
+-                  call bounadd(nodeang,idir,idir,val2,nodeboun,
+-     &                 ndirboun,xboun,nboun,nboun_,iamboun,
+-     &                 iamplitude,nam,ipompc,nodempc,coefmpc,
+-     &                 nmpc,nmpc_,mpcfree,inotr,trab,ntrans,
+-     &                 ikboun,ilboun,ikmpc,ilmpc,co,nk,nk_,labmpc,
+-     &                 type,typeboun,nmethod,iperturb,fixed,vold,
+-     &                 nodeang,mi,label)
+-                  idof=8*(nodeang-1)+1
+-                  call nident(ikboun,idof,nboun,id)
+-                  ne2boun(1,node)=ilboun(id)
+-                endif
++                ifree=k
++              enddo
++              single=(nfix.eq.1)
++              if(nfix.eq.2) then
++                single=(dabs(a(1,ifree)*xn(1)+a(2,ifree)*xn(2)+
++     &               a(3,ifree)*xn(3)).le.0.6d0)
+               endif
+ !     
+-              ispc1=ne2boun(1,node)
+-              ispc2=ne2boun(2,node)
+-!     
+-!     idr(k),k=1,3 are the SPC's corresponding to
+-!     dofs 4..6 (0 if not applied)
+-!     
+-              if(ispc1.eq.0) then
+-!     
+-!     rotation not applied yet: 
+-!     - project rotation on shell plane
+-!     - create MPC
+-!     
+-!     projecting the rotation vector on the tangent plane
+-!     
+-                do k=1,3
+-                  a(k,idirref)=a(k,idirref)-dot*xn(k)
+-                enddo
+-                dd=0.d0
+-                do k=1,3
+-                  dd=dd+a(k,idirref)**2
+-                enddo
+-                dd=dsqrt(dd)
+-                do k=1,3
+-                  a(k,idirref)=a(k,idirref)/dd
+-                enddo
+-                val=val*dsqrt(1.d0-dot*dot)
+-!     
+-!     specific label for mean rotations for beams and
+-!     shells
++!     axis of the first MPC: projection of the applied rotation
++!     on the shell plane or xn x a(.,ifree)
+ !     
+-                label='MEANROTBS           '
+-                write(27,*) 
+-     &               'a MEAN ROTATION MPC was generated in node ',
+-     &               node
+-                write(27,*) '                about the axis (',
+-     &               a(1,idirref),',',a(2,idirref),',',a(3,idirref),')'
+-                write(27,*)
+-                nnodes=0
+-                do j=lstart,lend,linc
+-                  nodeact=knor(indexk+j)
++              do k=1,3
++                e1(k)=a(k,idirref)-dot*xn(k)
++              enddo
++              if(single.and.(nfix.eq.2)) then
++                e1(1)=xn(2)*a(3,ifree)-xn(3)*a(2,ifree)
++                e1(2)=xn(3)*a(1,ifree)-xn(1)*a(3,ifree)
++                e1(3)=xn(1)*a(2,ifree)-xn(2)*a(1,ifree)
++                dot1=a(1,idirref)*e1(1)+a(2,idirref)*e1(2)+
++     &               a(3,idirref)*e1(3)
++                if(dot1.lt.0.d0) then
+                   do k=1,3
+-                    nnodes=nnodes+1
+-                    call usermpc(ipompc,nodempc,coefmpc,
+-     &                   labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
+-     &                   nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
+-     &                   nboun,nboun_,nnodes,nodeact,co,label,
+-     &                   typeboun,iperturb,node,idirref,xboun,
+-     &                   ialeatoric)
++                    e1(k)=-e1(k)
+                   enddo
+-                enddo
+-!     
+-!     rotation value term
+-!     
+-                nodeact=nk+1
+-                do k=1,3
+-                  co(k,nodeact)=a(k,idirref)
+-                enddo
+-                nnodes=nnodes+1
+-                call usermpc(ipompc,nodempc,coefmpc,
+-     &               labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
+-     &               nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
+-     &               nboun,nboun_,nnodes,nodeact,co,label,
+-     &               typeboun,iperturb,node,idirref,xboun,
+-     &               ialeatoric)
+-!     
+-!     inhomogeneous term
+-!     
+-                nodeact=0
+-                call usermpc(ipompc,nodempc,coefmpc,
+-     &               labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
+-     &               nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
+-     &               nboun,nboun_,nnodes,nodeact,co,label,
+-     &               typeboun,iperturb,node,idirref,xboun,
+-     &               ialeatoric)
+-!     
+-!     end meanrotationmpc
+-!     
+-!     SPC angle term
+-!     
+-                if(nodeact.ne.-1) then
+-                  idir=1
+-                  type='B'
+-                  call bounadd(nk,idir,idir,val,nodeboun,
+-     &                 ndirboun,xboun,nboun,nboun_,iamboun,
+-     &                 iamplitude,nam,ipompc,nodempc,coefmpc,
+-     &                 nmpc,nmpc_,mpcfree,inotr,trab,ntrans,
+-     &                 ikboun,ilboun,ikmpc,ilmpc,co,nk,nk_,labmpc,
+-     &                 type,typeboun,nmethod,iperturb,fixed,vold,
+-     &                 nk,mi,label)
+-!     
+-!     storing the index of the SPC with the angle
+-!     value in ne2boun
+-!     
+-                  ne2boun(1,node)=nboun
+                 endif
+-              elseif((ispc2.eq.0).and.
+-     &               (dabs(p(1)*co(1,nodeboun(ispc1))+
+-     &               p(2)*co(2,nodeboun(ispc1))+
+-     &               p(3)*co(3,nodeboun(ispc1))).gt.
+-     &               0.9999d0)) then
+-!     
+-!     the dof of the applied rotation corresponds
+-!     to the first dof in the shell plane (up to the sign)
+-!     
+-                xboun(ispc1)=xboun(ispc1)+
+-     &               val*(a(1,idirref)*co(1,nodeboun(ispc1))+
+-     &               a(2,idirref)*co(2,nodeboun(ispc1))+
+-     &               a(3,idirref)*co(3,nodeboun(ispc1)))
+-              else
+-!     
+-!     applied rotation does not correspond to the
+-!     first coordinate direction in the shell plane
++              endif
++              dd=dsqrt(e1(1)*e1(1)+e1(2)*e1(2)+e1(3)*e1(3))
++              do k=1,3
++                e1(k)=e1(k)/dd
++              enddo
+ !     
+-!     determine first direction
++!     mean rotation MPC's which were not generated here (moment, cf.
++!     gen3dforc.f) are used as well: a further MPC in the shell plane
++!     would depend on them
+ !     
+-                node1=nodeboun(ispc1)
+-                do k=1,3
+-                  e1(k)=co(k,node1)
++              if(ne2boun(2,node).eq.0) then
++                call meanrotnodes(knor(indexk+1),3,ipompc,nodempc,
++     &               nmpc,ikmpc,ilmpc,labmpc,nang,iang)
++                do k=1,nang
++                  if(ne2boun(1,node).eq.0) then
++                    ne2boun(1,node)=iang(k)
++                  elseif(ne2boun(1,node).ne.iang(k)) then
++                    ne2boun(2,node)=iang(k)
++                  endif
+                 enddo
++              endif
+ !     
+-!     determine second direction
+-!     
+-                if(ispc2.ne.0) then
+-                  node2=nodeboun(ispc2)
+-                  do k=1,3
+-                    e2(k)=co(k,node2)
+-                  enddo
+-                else
+-!     
+-!     e2=n x e1
+-!     
+-                  e2(1)=xn(2)*e1(3)-xn(3)*e1(2)
+-                  e2(2)=xn(3)*e1(1)-xn(1)*e1(3)
+-                  e2(3)=xn(1)*e1(2)-xn(2)*e1(1)
+-!     
+-                  dd=dsqrt(e2(1)*e2(1)+e2(2)*e2(2)+e2(3)*e2(3))
++!     MPC's from a previous step: if one MPC is needed it has to
++!     be about axis e1
+ !     
+-                  do k=1,3
+-                    e2(k)=e2(k)/dd
+-                  enddo
++              if(single.and.(ne2boun(1,node).ne.0)) then
++                call shellrotaxis(e1,xn,ne2boun(1,node),node,idirref,
++     &               knor(indexk+1),co,ipompc,nodempc,coefmpc,labmpc,
++     &               nmpc,nmpc_,mpcfree,ikmpc,ilmpc,nk,nk_,nodeboun,
++     &               ndirboun,ikboun,ilboun,nboun,nboun_,xboun,
++     &               typeboun,iperturb,vold,mi)
++              endif
+ !     
+-!     check for an existing MPC in the second direction; if there
+-!     are already two MPC's the other one is taken: its axis is
+-!     not necessarily orthogonal to e1
++              do l=1,2
++                if((l.eq.2).and.single) exit
+ !     
+-                  call meanrotnodes(knor(indexk+1),3,ipompc,nodempc,
+-     &                 nmpc,ikmpc,ilmpc,labmpc,nang,iang)
+-                  nodeang=0
+-                  do k=1,nang
+-                    if(iang(k).ne.node1) nodeang=iang(k)
+-                  enddo
+-                  if(nodeang.ne.0) then
+-                    do k=1,3
+-                      e2(k)=co(k,nodeang)
+-                    enddo
++!     create the MPC, if needed. The axis of the second one is
++!     n x (axis of the first one)
+ !     
+-!     contribution of the rotations applied so far (about e1)
+-!     
+-                    val2=xboun(ispc1)*
+-     &                   (e1(1)*e2(1)+e1(2)*e2(2)+e1(3)*e2(3))
+-                    idir=1
+-                    type='B'
+-                    call bounadd(nodeang,idir,idir,val2,nodeboun,
+-     &                   ndirboun,xboun,nboun,nboun_,iamboun,
+-     &                   iamplitude,nam,ipompc,nodempc,coefmpc,
+-     &                   nmpc,nmpc_,mpcfree,inotr,trab,ntrans,
+-     &                   ikboun,ilboun,ikmpc,ilmpc,co,nk,nk_,labmpc,
+-     &                   type,typeboun,nmethod,iperturb,fixed,vold,
+-     &                   nodeang,mi,label)
+-                    idof=8*(nodeang-1)+1
+-                    call nident(ikboun,idof,nboun,id)
+-                    ispc2=ilboun(id)
+-                    ne2boun(2,node)=ispc2
++                if(ne2boun(l,node).eq.0) then
++                  if(l.eq.2) then
++                    node1=ne2boun(1,node)
++                    e1(1)=xn(2)*co(3,node1)-xn(3)*co(2,node1)
++                    e1(2)=xn(3)*co(1,node1)-xn(1)*co(3,node1)
++                    e1(3)=xn(1)*co(2,node1)-xn(2)*co(1,node1)
+                   endif
++                  call shellrotmpc(e1,ne2boun(l,node),node,idirref,
++     &                 knor(indexk+1),co,ipompc,nodempc,coefmpc,
++     &                 labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,nk,nk_,
++     &                 nodeboun,ndirboun,ikboun,ilboun,nboun,nboun_,
++     &                 xboun,typeboun,iperturb,vold,mi)
++                  if(ne2boun(l,node).eq.0) exit
+                 endif
+ !     
+-!     determine cosines between rotation direction and
+-!     unit vectors in shell plane  
+-!     
+-                dot1=a(1,idirref)*e1(1)
+-     &               +a(2,idirref)*e1(2)
+-     &               +a(3,idirref)*e1(3)
+-                dot2=a(1,idirref)*e2(1)
+-     &               +a(2,idirref)*e2(2)
+-     &               +a(3,idirref)*e2(3)
++!     contribution of the applied rotation to the angle SPC. In a
++!     later step the SPC may be missing because of OP=NEW
+ !     
+-!     contribution to first direction
+-!     
+-                xboun(ispc1)=xboun(ispc1)+val*dot1
+-!     
+-                if(ispc2.eq.0) then
+-!     
+-!     SPC corresponding to second direction has to
+-!     be created
+-!     
+-                  val=val*dot2
+-                  do k=1,3
+-                    a(k,idirref)=e2(k)
+-                  enddo
+-!     
+-                  label='MEANROTBS           '
+-                  write(27,*) 
+-     &                 'a MEAN ROTATION MPC was generated in node ',
+-     &                 node
+-                  write(27,*) '                about the axis (',
+-     &                 a(1,idirref),',',a(2,idirref),',',
+-     &                 a(3,idirref),')'
+-                  write(27,*)
+-                  nnodes=0
+-                  do j=lstart,lend,linc
+-                    nodeact=knor(indexk+j)
+-                    do k=1,3
+-                      nnodes=nnodes+1
+-                      call usermpc(ipompc,nodempc,coefmpc,
+-     &                     labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
+-     &                     nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
+-     &                     nboun,nboun_,nnodes,nodeact,co,label,
+-     &                     typeboun,iperturb,node,idirref,xboun,
+-     &                     ialeatoric)
+-                    enddo
+-                  enddo
+-!     
+-!     rotation value term
+-!     
+-                  nodeact=nk+1
+-                  do k=1,3
+-                    co(k,nodeact)=a(k,idirref)
+-                  enddo
+-                  nnodes=nnodes+1
+-                  call usermpc(ipompc,nodempc,coefmpc,
+-     &                 labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
+-     &                 nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
+-     &                 nboun,nboun_,nnodes,nodeact,co,label,
+-     &                 typeboun,iperturb,node,idirref,xboun,
+-     &                 ialeatoric)
+-!     
+-!     inhomogeneous term
+-!     
+-                  nodeact=0
+-                  call usermpc(ipompc,nodempc,coefmpc,
+-     &                 labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
+-     &                 nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
+-     &                 nboun,nboun_,nnodes,nodeact,co,label,
+-     &                 typeboun,iperturb,node,idirref,xboun,
+-     &                 ialeatoric)
+-!     
+-!     end meanrotationmpc
+-!     
+-!     SPC angle term
+-!     
+-                  if(nodeact.ne.-1) then
+-                    idir=1
+-                    type='B'
+-                    call bounadd(nk,idir,idir,val,nodeboun,
+-     &                   ndirboun,xboun,nboun,nboun_,iamboun,
+-     &                   iamplitude,nam,ipompc,nodempc,coefmpc,
+-     &                   nmpc,nmpc_,mpcfree,inotr,trab,ntrans,
+-     &                   ikboun,ilboun,ikmpc,ilmpc,co,nk,nk_,labmpc,
+-     &                   type,typeboun,nmethod,iperturb,fixed,vold,
+-     &                   nk,mi,label)
+-!     
+-!     storing the index of the SPC with the angle
+-!     value in ne2boun
+-!     
+-c     ne2boun(2,ispcref)=nboun
+-                    ne2boun(2,node)=nboun
++                node1=ne2boun(l,node)
++                dot1=val*(a(1,idirref)*co(1,node1)
++     &               +a(2,idirref)*co(2,node1)
++     &               +a(3,idirref)*co(3,node1))
++                idof=8*(node1-1)+1
++                call nident(ikboun,idof,nboun,id)
++                if(id.gt.0) then
++                  if(ikboun(id).eq.idof) then
++                    xboun(ilboun(id))=xboun(ilboun(id))+dot1
++                    cycle
+                   endif
+-                else
+-!     
+-!     SPC corresponding to second direction in shell
+-!     plane has already been created
+-!     
+-                  xboun(ispc2)=xboun(ispc2)+val*dot2
+                 endif
+-              endif
++                idir=1
++                type='B'
++                call bounadd(node1,idir,idir,dot1,nodeboun,
++     &               ndirboun,xboun,nboun,nboun_,iamboun,
++     &               iamplitude,nam,ipompc,nodempc,coefmpc,
++     &               nmpc,nmpc_,mpcfree,inotr,trab,ntrans,
++     &               ikboun,ilboun,ikmpc,ilmpc,co,nk,nk_,labmpc,
++     &               type,typeboun,nmethod,iperturb,fixed,vold,
++     &               node1,mi,label)
++              enddo
+               cycle
+             endif
+ !     
+diff --git a/src/meanroteq.f b/src/meanroteq.f
+deleted file mode 100644
+index ba38d7f..0000000
+--- a/src/meanroteq.f
++++ /dev/null
+@@ -1,114 +0,0 @@
+-!     
+-!     CalculiX - A 3-dimensional finite element program
+-!     Copyright (C) 1998-2026 Guido Dhondt
+-!     
+-!     This program is free software; you can redistribute it and/or
+-!     modify it under the terms of the GNU General Public License as
+-!     published by the Free Software Foundation(version 2);
+-!     
+-!     
+-!     This program is distributed in the hope that it will be useful,
+-!     but WITHOUT ANY WARRANTY; without even the implied warranty of 
+-!     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the 
+-!     GNU General Public License for more details.
+-!     
+-!     You should have received a copy of the GNU General Public License
+-!     along with this program; if not, write to the Free Software
+-!     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+-!     
+-      subroutine meanroteq(axis,iang,nodeang,ipompc,nodempc,coefmpc,
+-     &     nmpc,nmpc_,mpcfree,ikmpc,ilmpc,labmpc,nk,nk_,co,vold,mi)
+-!     
+-!     the mean rotations phi1 and phi2 of a shell section about two
+-!     axes a1 and a2 in the shell plane are known (angle nodes iang(1)
+-!     and iang(2)). The mean rotation about a third unit vector in
+-!     that plane, axis=c1*a1+c2*a2, is not independent. It is
+-!     introduced by the equation
+-!     
+-!     c1*phi1+c2*phi2-phi=0
+-!     
+-!     phi is the first DOF of the new node nodeang; its coordinates
+-!     are the axis
+-!     
+-      implicit none
+-!     
+-      character*20 labmpc(*)
+-!     
+-      integer iang(*),nodeang,ipompc(*),nodempc(3,*),nmpc,nmpc_,
+-     &     mpcfree,ikmpc(*),ilmpc(*),nk,nk_,mi(*),i,j,k,idof,id,
+-     &     node(3),mpcfreeold
+-!     
+-      real*8 axis(3),coefmpc(*),co(3,*),vold(0:mi(2),*),c(3),b1,b2,g,dd
+-!     
+-      nk=nk+1
+-      if(nk.gt.nk_) then
+-        write(*,*) '*ERROR in meanroteq: increase nk_'
+-        call exit(201)
+-      endif
+-      nmpc=nmpc+1
+-      if(nmpc.gt.nmpc_) then
+-        write(*,*) '*ERROR in meanroteq: increase nmpc_'
+-        call exit(201)
+-      endif
+-      nodeang=nk
+-!     
+-!     components of axis in the (not necessarily orthogonal) basis
+-!     a1,a2
+-!     
+-      b1=0.d0
+-      b2=0.d0
+-      g=0.d0
+-      do i=1,3
+-        co(i,nodeang)=axis(i)
+-        b1=b1+axis(i)*co(i,iang(1))
+-        b2=b2+axis(i)*co(i,iang(2))
+-        g=g+co(i,iang(1))*co(i,iang(2))
+-      enddo
+-      dd=1.d0-g*g
+-      c(1)=(b1-g*b2)/dd
+-      c(2)=(b2-g*b1)/dd
+-      c(3)=-1.d0
+-      node(1)=iang(1)
+-      node(2)=iang(2)
+-      node(3)=nodeang
+-!     
+-!     start value of the rotation
+-!     
+-      vold(1,nodeang)=c(1)*vold(1,node(1))+c(2)*vold(1,node(2))
+-!     
+-!     the term with the largest coefficient is the dependent term
+-!     
+-      if(dabs(c(2)).gt.dabs(c(1))) then
+-        node(1)=iang(2)
+-        node(2)=iang(1)
+-        dd=c(1)
+-        c(1)=c(2)
+-        c(2)=dd
+-      endif
+-!     
+-      idof=8*(node(1)-1)+1
+-      call nident(ikmpc,idof,nmpc-1,id)
+-      do j=nmpc,id+2,-1
+-        ikmpc(j)=ikmpc(j-1)
+-        ilmpc(j)=ilmpc(j-1)
+-      enddo
+-      ikmpc(id+1)=idof
+-      ilmpc(id+1)=nmpc
+-      labmpc(nmpc)='                    '
+-      ipompc(nmpc)=mpcfree
+-!     
+-      do k=1,3
+-        nodempc(1,mpcfree)=node(k)
+-        nodempc(2,mpcfree)=1
+-        coefmpc(mpcfree)=c(k)
+-        mpcfreeold=mpcfree
+-        mpcfree=nodempc(3,mpcfree)
+-        if(mpcfree.eq.0) then
+-          write(*,*) '*ERROR in meanroteq: increase memmpc_'
+-          call exit(201)
+-        endif
+-      enddo
+-      nodempc(3,mpcfreeold)=0
+-!     
+-      return
+-      end
+diff --git a/src/meanrotnodes.f b/src/meanrotnodes.f
+index d1f954f..540e7a5 100644
+--- a/src/meanrotnodes.f
++++ b/src/meanrotnodes.f
+@@ -61,7 +61,7 @@
+       enddo
+ !     
+ !     if a mean rotation is the dependent term of an equation
+-!     generated by meanroteq.f, it is replaced by the other mean
++!     generated by shellrotaxis.f, it is replaced by the other mean
+ !     rotations in that equation
+ !     
+       nang=0
+diff --git a/src/shellrotaxis.f b/src/shellrotaxis.f
+new file mode 100644
+index 0000000..ba5bbad
+--- /dev/null
++++ b/src/shellrotaxis.f
+@@ -0,0 +1,195 @@
++!
++!     CalculiX - A 3-dimensional finite element program
++!              Copyright (C) 1998-2026 Guido Dhondt
++!
++!     This program is free software; you can redistribute it and/or
++!     modify it under the terms of the GNU General Public License as
++!     published by the Free Software Foundation(version 2);
++!     
++!
++!     This program is distributed in the hope that it will be useful,
++!     but WITHOUT ANY WARRANTY; without even the implied warranty of 
++!     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the 
++!     GNU General Public License for more details.
++!
++!     You should have received a copy of the GNU General Public License
++!     along with this program; if not, write to the Free Software
++!     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++!
++      subroutine shellrotaxis(e1,xn,nodeangle,node,idirref,nodesec,co,
++     &     ipompc,nodempc,coefmpc,labmpc,nmpc,nmpc_,mpcfree,ikmpc,
++     &     ilmpc,nk,nk_,nodeboun,ndirboun,ikboun,ilboun,nboun,nboun_,
++     &     xboun,typeboun,iperturb,vold,mi)
++!
++!     changes the axis of a rotation SPC in a shell node
++!
++!     In a previous step one or two mean rotation MPC's were created
++!     in shell node node with angle dofs in nodeangle(1..2) about the
++!     axes p and q (coordinates of these nodes). Now, only the
++!     rotation about the axis e1 is prescribed.
++!
++!     The existing MPC's cannot be removed: other MPC's may contain
++!     them (substitution in cascade.c). Since e1, p and q lie in the
++!     shell plane
++!
++!        e1=alpha*p+beta*q   =>   th_e1=alpha*th_p+beta*th_q
++!
++!     This linear MPC defines a new angle dof th_e1. The one of th_p
++!     and th_q with the largest coefficient is the dependent term; it
++!     is replaced by th_e1 in nodeangle. The SPC of the previous step
++!     is moved to th_e1.
++!
++!     INPUT:
++!
++!     e1                 unit vector in the plane of the shell
++!     xn                 unit normal on the shell
++!     nodesec(1..3)      nodes through the thickness
++!     nodeangle(1..2)    nodes of the existing angle dofs (0: none);
++!                        their coordinates are the axes
++!
++!     OUTPUT:
++!
++!     nodeangle(1)       node of the angle dof about e1 (or -e1)
++!     nodeangle(2)       node of a second, free angle dof (or 0)
++!
++      implicit none
++!
++      character*1 typeboun(*)
++      character*20 labmpc(*)
++!
++      integer mi(*),nodeangle(2),node,idirref,nodesec(3),ipompc(*),
++     &     nodempc(3,*),nmpc,nmpc_,mpcfree,mpcfreeold,ikmpc(*),
++     &     ilmpc(*),nk,nk_,nodeboun(*),ndirboun(*),ikboun(*),
++     &     ilboun(*),nboun,nboun_,iperturb(*),i,j,k,l,id,idof,n(3)
++!
++      real*8 e1(3),xn(3),co(3,*),coefmpc(*),xboun(*),vold(0:mi(2),*),
++     &     p(3),q(3),c(3),ep,eq,pq
++!
++!     nothing to do if e1 is one of the existing axes
++!
++      do l=1,2
++        if(nodeangle(l).eq.0) cycle
++        ep=e1(1)*co(1,nodeangle(l))+e1(2)*co(2,nodeangle(l))+
++     &       e1(3)*co(3,nodeangle(l))
++        if(dabs(ep).gt.1.d0-1.d-12) then
++          i=nodeangle(l)
++          nodeangle(l)=nodeangle(1)
++          nodeangle(1)=i
++          return
++        endif
++      enddo
++!
++      do k=1,3
++        p(k)=co(k,nodeangle(1))
++      enddo
++!
++!     second axis: q=n x p
++!
++      if(nodeangle(2).eq.0) then
++        q(1)=xn(2)*p(3)-xn(3)*p(2)
++        q(2)=xn(3)*p(1)-xn(1)*p(3)
++        q(3)=xn(1)*p(2)-xn(2)*p(1)
++        call shellrotmpc(q,nodeangle(2),node,idirref,nodesec,co,
++     &       ipompc,nodempc,coefmpc,labmpc,nmpc,nmpc_,mpcfree,ikmpc,
++     &       ilmpc,nk,nk_,nodeboun,ndirboun,ikboun,ilboun,nboun,
++     &       nboun_,xboun,typeboun,iperturb,vold,mi)
++        if(nodeangle(2).eq.0) return
++      endif
++      do k=1,3
++        q(k)=co(k,nodeangle(2))
++      enddo
++!
++!     e1=c(1)*p+c(2)*q
++!
++      ep=e1(1)*p(1)+e1(2)*p(2)+e1(3)*p(3)
++      eq=e1(1)*q(1)+e1(2)*q(2)+e1(3)*q(3)
++      pq=p(1)*q(1)+p(2)*q(2)+p(3)*q(3)
++      c(1)=(ep-pq*eq)/(1.d0-pq*pq)
++      c(2)=(eq-pq*ep)/(1.d0-pq*pq)
++      c(3)=-1.d0
++!
++!     n(1): dependent term, n(2): remaining old angle dof,
++!     n(3): new angle dof
++!
++      n(1)=nodeangle(1)
++      n(2)=nodeangle(2)
++      if(dabs(c(2)).gt.dabs(c(1))) then
++        n(1)=nodeangle(2)
++        n(2)=nodeangle(1)
++        ep=c(1)
++        c(1)=c(2)
++        c(2)=ep
++      endif
++!
++      nk=nk+1
++      if(nk.gt.nk_) then
++        write(*,*) '*ERROR in shellrotaxis: increase nk_'
++        call exit(201)
++      endif
++      n(3)=nk
++      do k=1,3
++        co(k,nk)=e1(k)
++      enddo
++      vold(1,nk)=c(1)*vold(1,n(1))+c(2)*vold(1,n(2))
++!
++!     moving the SPC of the previous step to the new angle dof
++!
++      do l=1,2
++        idof=8*(n(l)-1)+1
++        call nident(ikboun,idof,nboun,id)
++        if(id.eq.0) cycle
++        if(ikboun(id).ne.idof) cycle
++        i=ilboun(id)
++        do j=id,nboun-1
++          ikboun(j)=ikboun(j+1)
++          ilboun(j)=ilboun(j+1)
++        enddo
++        idof=8*(nk-1)+1
++        call nident(ikboun,idof,nboun-1,id)
++        do j=nboun,id+2,-1
++          ikboun(j)=ikboun(j-1)
++          ilboun(j)=ilboun(j-1)
++        enddo
++        ikboun(id+1)=idof
++        ilboun(id+1)=i
++        nodeboun(i)=nk
++        xboun(i)=0.d0
++        exit
++      enddo
++!
++!     linear MPC
++!
++      nmpc=nmpc+1
++      if(nmpc.gt.nmpc_) then
++        write(*,*) '*ERROR in shellrotaxis: increase nmpc_'
++        call exit(201)
++      endif
++      labmpc(nmpc)='                    '
++      ipompc(nmpc)=mpcfree
++      idof=8*(n(1)-1)+1
++      call nident(ikmpc,idof,nmpc-1,id)
++      do j=nmpc,id+2,-1
++        ikmpc(j)=ikmpc(j-1)
++        ilmpc(j)=ilmpc(j-1)
++      enddo
++      ikmpc(id+1)=idof
++      ilmpc(id+1)=nmpc
++      do l=1,3
++        if((l.eq.2).and.(dabs(c(2)).lt.1.d-10)) cycle
++        nodempc(1,mpcfree)=n(l)
++        nodempc(2,mpcfree)=1
++        coefmpc(mpcfree)=c(l)
++        mpcfreeold=mpcfree
++        mpcfree=nodempc(3,mpcfree)
++        if(mpcfree.eq.0) then
++          write(*,*) '*ERROR in shellrotaxis: increase memmpc_'
++          call exit(201)
++        endif
++      enddo
++      nodempc(3,mpcfreeold)=0
++!
++      nodeangle(1)=n(3)
++      nodeangle(2)=n(2)
++!
++      return
++      end
+diff --git a/src/shellrotmpc.f b/src/shellrotmpc.f
+new file mode 100644
+index 0000000..1241482
+--- /dev/null
++++ b/src/shellrotmpc.f
+@@ -0,0 +1,129 @@
++!
++!     CalculiX - A 3-dimensional finite element program
++!              Copyright (C) 1998-2026 Guido Dhondt
++!
++!     This program is free software; you can redistribute it and/or
++!     modify it under the terms of the GNU General Public License as
++!     published by the Free Software Foundation(version 2);
++!     
++!
++!     This program is distributed in the hope that it will be useful,
++!     but WITHOUT ANY WARRANTY; without even the implied warranty of 
++!     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the 
++!     GNU General Public License for more details.
++!
++!     You should have received a copy of the GNU General Public License
++!     along with this program; if not, write to the Free Software
++!     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++!
++      subroutine shellrotmpc(e1,nodeangle,node,idirref,nodesec,co,
++     &     ipompc,nodempc,coefmpc,labmpc,nmpc,nmpc_,mpcfree,ikmpc,
++     &     ilmpc,nk,nk_,nodeboun,ndirboun,ikboun,ilboun,nboun,nboun_,
++     &     xboun,typeboun,iperturb,vold,mi)
++!
++!     creates a mean rotation MPC about axis e1 in shell node node;
++!     nodesec(1..3) are the nodes of the expanded shell through the
++!     thickness. e1 need not be a unit vector.
++!
++!     If the shell was already rotated in a previous step the angle
++!     gets its actual value: a value prescribed in the present step
++!     is reached gradually from there, without a jump.
++!
++!     OUTPUT:
++!
++!     nodeangle          node of the angle dof (1st dof); its
++!                        coordinates are the axis of the MPC.
++!                        0 if no MPC could be generated
++!
++      implicit none
++!
++      character*1 typeboun(*)
++      character*20 labmpc(*),label
++!
++      integer mi(*),nodeangle,node,idirref,nodesec(3),ipompc(*),
++     &     nodempc(3,*),nmpc,nmpc_,mpcfree,ikmpc(*),ilmpc(*),nk,nk_,
++     &     nodeboun(*),ndirboun(*),ikboun(*),ilboun(*),nboun,nboun_,
++     &     iperturb(*),ialeatoric,nnodes,nodeact,j,k
++!
++      real*8 e1(3),co(3,*),coefmpc(*),xboun(*),vold(0:mi(2),*),dd,
++     &     aa(3),p(3),y(3),c1,c2
++!
++      ialeatoric=0
++      dd=dsqrt(e1(1)*e1(1)+e1(2)*e1(2)+e1(3)*e1(3))
++      do k=1,3
++        aa(k)=e1(k)/dd
++      enddo
++!
++!     specific label for mean rotations for beams and
++!     shells
++!
++      label='MEANROTBS           '
++      write(27,*) 'a MEAN ROTATION MPC was generated in node ',node
++      write(27,*) '                about the axis (',
++     &     aa(1),',',aa(2),',',aa(3),')'
++      write(27,*)
++!
++      nnodes=0
++      do j=3,1,-2
++        nodeact=nodesec(j)
++        do k=1,3
++          nnodes=nnodes+1
++          call usermpc(ipompc,nodempc,coefmpc,
++     &         labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
++     &         nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
++     &         nboun,nboun_,nnodes,nodeact,co,label,
++     &         typeboun,iperturb,node,idirref,xboun,
++     &         ialeatoric)
++        enddo
++      enddo
++!
++!     rotation value term
++!
++      nodeangle=nk+1
++      do k=1,3
++        co(k,nodeangle)=aa(k)
++      enddo
++      nodeact=nodeangle
++      nnodes=nnodes+1
++      call usermpc(ipompc,nodempc,coefmpc,
++     &     labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
++     &     nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
++     &     nboun,nboun_,nnodes,nodeact,co,label,
++     &     typeboun,iperturb,node,idirref,xboun,
++     &     ialeatoric)
++!
++!     inhomogeneous term
++!
++      nodeact=0
++      call usermpc(ipompc,nodempc,coefmpc,
++     &     labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,
++     &     nk,nk_,nodeboun,ndirboun,ikboun,ilboun,
++     &     nboun,nboun_,nnodes,nodeact,co,label,
++     &     typeboun,iperturb,node,idirref,xboun,
++     &     ialeatoric)
++!
++      if(nodeact.eq.-1) then
++        nodeangle=0
++        return
++      endif
++!
++!     actual angle: rotation about aa of the vector p through the
++!     thickness into its deformed position y
++!
++      do k=1,3
++        p(k)=co(k,nodesec(3))-co(k,nodesec(1))
++        y(k)=p(k)+vold(k,nodesec(3))-vold(k,nodesec(1))
++      enddo
++      c1=p(1)*aa(1)+p(2)*aa(2)+p(3)*aa(3)
++      c2=y(1)*aa(1)+y(2)*aa(2)+y(3)*aa(3)
++      do k=1,3
++        p(k)=p(k)-c1*aa(k)
++        y(k)=y(k)-c2*aa(k)
++      enddo
++      c1=aa(1)*(p(2)*y(3)-p(3)*y(2))+aa(2)*(p(3)*y(1)-p(1)*y(3))+
++     &     aa(3)*(p(1)*y(2)-p(2)*y(1))
++      c2=p(1)*y(1)+p(2)*y(2)+p(3)*y(3)
++      vold(1,nodeangle)=datan2(c1,c2)
++!
++      return
++      end
+diff --git a/test/rigidshell3.dat.ref b/test/rigidshell3.dat.ref
+index cc157a5..e9d5378 100644
+--- a/test/rigidshell3.dat.ref
++++ b/test/rigidshell3.dat.ref
+@@ -17,67 +17,67 @@
+ 
+  displacements (vx,vy,vz) for set TIP and time  0.1100000E+01
+ 
+-        21 -4.651126E-02  0.000000E+00  2.503169E+00
++        21 -8.182837E-02  0.000000E+00  3.461503E+00
+ 
+                                 INCREMENT     2
+ 
+ 
+  displacements (vx,vy,vz) for set TIP and time  0.1200000E+01
+ 
+-        21 -1.548804E-01  0.000000E+00  4.647815E+00
++        21 -2.082155E-01  0.000000E+00  5.498417E+00
+ 
+                                 INCREMENT     3
+ 
+ 
+  displacements (vx,vy,vz) for set TIP and time  0.1300000E+01
+ 
+-        21 -3.265861E-01  0.000000E+00  6.787459E+00
++        21 -3.924065E-01  0.000000E+00  7.530064E+00
+ 
+                                 INCREMENT     4
+ 
+ 
+  displacements (vx,vy,vz) for set TIP and time  0.1400000E+01
+ 
+-        21 -5.613828E-01  0.000000E+00  8.919885E+00
++        21 -6.341614E-01  0.000000E+00  9.554491E+00
+ 
+                                 INCREMENT     5
+ 
+ 
+  displacements (vx,vy,vz) for set TIP and time  0.1500000E+01
+ 
+-        21 -8.589401E-01  0.000000E+00  1.104290E+01
++        21 -9.331632E-01  0.000000E+00  1.156974E+01
+ 
+                                 INCREMENT     6
+ 
+ 
+  displacements (vx,vy,vz) for set TIP and time  0.1600000E+01
+ 
+-        21 -1.218842E+00  0.000000E+00  1.315434E+01
++        21 -1.289021E+00  0.000000E+00  1.357389E+01
+ 
+                                 INCREMENT     7
+ 
+ 
+  displacements (vx,vy,vz) for set TIP and time  0.1700000E+01
+ 
+-        21 -1.640590E+00  0.000000E+00  1.525205E+01
++        21 -1.701271E+00  0.000000E+00  1.556503E+01
+ 
+                                 INCREMENT     8
+ 
+ 
+  displacements (vx,vy,vz) for set TIP and time  0.1800000E+01
+ 
+-        21 -2.123570E+00  0.000000E+00  1.733379E+01
++        21 -2.169379E+00  0.000000E+00  1.754127E+01
+ 
+                                 INCREMENT     9
+ 
+ 
+  displacements (vx,vy,vz) for set TIP and time  0.1900000E+01
+ 
+-        21 -2.667163E+00  0.000000E+00  1.939765E+01
++        21 -2.692738E+00  0.000000E+00  1.950075E+01
+ 
+                                 INCREMENT    10
+ 
+ 
+  displacements (vx,vy,vz) for set TIP and time  0.2000000E+01
+ 
+-        21 -3.270611E+00  0.000000E+00  2.144148E+01
++        21 -3.270607E+00  0.000000E+00  2.144147E+01

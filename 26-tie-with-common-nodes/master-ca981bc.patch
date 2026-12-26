@@ -1,0 +1,893 @@
+From: east_electric <opensource@eastelectric.ro>
+Subject: [PATCH] *TIE between surfaces with common nodes, and ties which
+ depend on each other (#288)
+
+A slave node s which also belongs to the master surface is attached to
+itself: the shape functions are 1 in s and 0 elsewhere, so the tied equation
+
+  u_s = sum N_j u_j   reads   u_s = u_s, i.e. 0=0 .
+
+cascade.c replaces the vanishing dependent coefficient by a small number:
+endless loop, or, if the loop is avoided, u_s=0 (the node is held).
+
+1. No equation is written for a common node, since it is connected already;
+   a warning is given.
+2. If slave and master have the same surface name there is nothing to tie:
+   error.
+3. The same tie given twice with slave and master exchanged leads to u_s=u_m
+   and u_m=u_s, again 0=0 after substitution. tiedmpccircular.f recognizes an
+   equation the two sides of which depend on each other. It is treated after
+   all other ties by mpcinsert.f (Gauss elimination), which drops it only if
+   it follows from the other equations. On non-matching meshes the remaining
+   equations may have many terms: these late equations are now generated in
+   gentiedmpclate.f, called in a loop in which nodempc and coefmpc are
+   enlarged if needed.
+
+Endless loop, cause and proposal for the common nodes found by sandervdbroek
+(#288). Needs patch 10-tie-on-2d-and-1d-elements (mpcinsert.f).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+diff --git a/src/CalculiX.h b/src/CalculiX.h
+index ae1924d..89b2fe8 100644
+--- a/src/CalculiX.h
++++ b/src/CalculiX.h
+@@ -1976,7 +1976,16 @@ void FORTRAN(gentiedmpc,(char *tieset,ITG *ntie,ITG *itietri,ITG *ipkon,
+ 			 char *labmpc,ITG *ithermal,double *tietol,ITG *icfd,
+ 			 ITG *ncont,ITG *imastop,ITG *ikboun,ITG *nboun,
+ 			 char *kind,char *jobnamef,ITG *iexpnode,ITG *nk,
+-			 ITG *ilboun,double *xboun,ITG *neq));
++			 ITG *nodelate,double *ratiolate,ITG *nlate,
++			 ITG *ncircular,ITG *iwrite));
++
++void FORTRAN(gentiedmpclate,(ITG *ilate,ITG *nlate,ITG *ncircular,
++			     ITG *nodelate,double *ratiolate,ITG *iexpnode,
++			     ITG *nk,ITG *ipompc,ITG *nodempc,double *coefmpc,
++			     char *labmpc,ITG *nmpc,ITG *mpcfree,ITG *ikmpc,
++			     ITG *ilmpc,ITG *ikboun,ITG *ilboun,ITG *nboun,
++			     double *xboun,ITG *iwrite,char *jobnamef,
++			     ITG *nadded,ITG *ndropped));
+ 
+ void FORTRAN(geomview,(double *vold,double *co,double *pmid,double *e1,
+              double *e2,double *e3,ITG *kontri,double *area,double *cs,
+diff --git a/src/Makefile.inc b/src/Makefile.inc
+index 9a57e97..308f60e 100644
+--- a/src/Makefile.inc
++++ b/src/Makefile.inc
+@@ -398,6 +398,7 @@ gennactdofinv3d.f \
+ genratio.f \
+ gentiedmpc.f \
+ gentiedmpcexp.f \
++gentiedmpclate.f \
+ geometricconstraints.f \
+ geometrictolerances.f \
+ geomview.f \
+@@ -873,6 +874,7 @@ temploadfem.f \
+ temploadmodal.f \
+ thermmodel.f \
+ thickness.f \
++tiedmpccircular.f \
+ tiefaccont.f \
+ tiedstep.f \
+ tiespc.f \
+diff --git a/src/gentiedmpc.f b/src/gentiedmpc.f
+index abdbe28..bb3f8d5 100644
+--- a/src/gentiedmpc.f
++++ b/src/gentiedmpc.f
+@@ -22,7 +22,8 @@
+      &     ifaceslave,istartfield,iendfield,ifield,
+      &     ipompc,nodempc,coefmpc,nmpc,nmpctied,mpcfree,ikmpc,ilmpc,
+      &     labmpc,ithermal,tietol,nef,ncont,imastop,ikboun,nboun,kind,
+-     &     jobnamef,iexpnode,nk,ilboun,xboun,neq)
++     &     jobnamef,iexpnode,nk,nodelate,ratiolate,nlate,ncircular,
++     &     iwrite)
+ !     
+ !     generates MPC's for the slave tied contact nodes
+ !     
+@@ -45,18 +46,15 @@
+      &     ipompc(*),nodempc(3,*),nmpc,nmpctied,mpcfree,ikmpc(*),
+      &     ilmpc(*),ithermal(*),nef,ncont,mpcfreeold,m,id1,ikboun(*),
+      &     itriold,itrinew,ntriangle,ntriangle_,itriangle(100),
+-     &     ilen,iexpnode(*),nmpctie,isolexp,imid,ilboun(*),nlate,
+-     &     nexp,nodeexp(100),nk,neq,iamboun(1),
+-     &     idirs(10)
++     &     ilen,iexpnode(*),nmpctie,isolexp,imid,nodelate(12,*),nlate,
++     &     nk,nskipped,icircular,ncircular
+ !     
+-      integer,allocatable::nodelate(:,:),ifirst(:),inext(:)
++      integer,allocatable::imaster(:)
+ !     
+       real*8 cg(3,*),straight(16,*),co(3,*),p(3),
+      &     dist,xo(*),yo(*),zo(*),x(*),y(*),z(*),pl(3,9),
+-     &     ratio(9),xi,et,coefmpc(*),tietol(4,*),tolloc,xboun(*),
+-     &     coefs(10)
+-!     
+-      real*8,allocatable::ratiolate(:,:)
++     &     ratio(9),xi,et,coefmpc(*),tietol(4,*),tolloc,
++     &     ratiolate(9,*)
+ !     
+ !     nodes per face for hex elements
+ !     
+@@ -100,14 +98,17 @@
+ !     
+       nmpctied=nmpc
+ !     
+-!     equations which are generated at the end (at most neq, cf.
+-!     tiedcontact.c):
+-!     nodelate(1..2,i): slave node, direction
+-!     nodelate(3,i): number of master nodes
+-!     nodelate(3+k,i),ratiolate(k,i): master node k and its coefficient
++!     equations which are generated at the end
+ !     
+       nlate=0
+-      allocate(nodelate(12,neq),ratiolate(9,neq))
++      ncircular=0
++!     
++!     imaster(node)=i: node belongs to the master surface of tie i
++!     
++      allocate(imaster(nk))
++      do i=1,nk
++        imaster(i)=0
++      enddo
+ !     
+ !     calculating a typical element size
+ !     
+@@ -199,6 +200,24 @@ c     enddo
+           jstart=istartfield(i)
+           jend=iendfield(i)
+         endif
++!     
++        if((kind.eq.'T').and.(tieset(2,i).eq.tieset(3,i))) then
++          write(*,*) '*ERROR in gentiedmpc: the slave and the master'
++          write(*,*) '       surface of *TIE ',
++     &         tieset(1,i)(1:index(tieset(1,i),' ')-1)
++          write(*,*) '       are the same surface'
++          call exit(201)
++        endif
++!     
++!     marking the nodes of the master surface (the corners of its
++!     triangles, which include the middle nodes of quadratic faces)
++!     
++        do j=itietri(1,i),itietri(2,i)
++          do k=1,3
++            imaster(koncont(k,j))=i
++          enddo
++        enddo
++        nskipped=0
+ !     
+         nstart=itietri(1,i)-1
+         n=itietri(2,i)-nstart
+@@ -227,6 +246,14 @@ c     enddo
+             else
+               node=ifield(j)
+             endif
++!     
++!     a node which belongs to the slave and to the master surface is
++!     tied already: its equation would read u=u, i.e. 0=0
++!     
++            if((imaster(node).eq.i).and.(iexpnode(node).eq.0)) then
++              nskipped=nskipped+1
++              cycle
++            endif
+ !     
+             do k=1,3
+               p(k)=co(k,node)
+@@ -435,6 +462,26 @@ c     write(*,*) '**regular solution'
+ !     which is already used by an MPC of this expansion
+ !     
+                   if(iexpnode(node).ne.0) then
++!     
++!     the node may depend on the master nodes through another tie, see
++!     the remark on circular ties below
++!     
++                    call tiedmpccircular(node,l,nodef,ratio,nnodelem,
++     &                   ipompc,nodempc,coefmpc,labmpc,nmpc,ikmpc,
++     &                   ilmpc,nmpctied,nmpctie,icircular)
++                    if(icircular.eq.1) then
++                      ncircular=ncircular+1
++                      nlate=nlate+1
++                      nodelate(1,nlate)=-node
++                      nodelate(2,nlate)=l
++                      nodelate(3,nlate)=nnodelem
++                      do k=1,nnodelem
++                        nodelate(3+k,nlate)=nodef(k)
++                        ratiolate(k,nlate)=ratio(k)
++                      enddo
++                      cycle
++                    endif
++!     
+                     call gentiedmpcexp(node,l,nodef,ratio,nnodelem,
+      &                   iexpnode,ipompc,nodempc,coefmpc,labmpc,nmpc,
+      &                   mpcfree,ikmpc,ilmpc,ikboun,nboun,nmpctied,
+@@ -499,6 +546,28 @@ c     write(*,*) '**regular solution'
+                   cycle
+                 endif
+               endif
++!     
++!     the slave node and the master nodes depend on each other through
++!     the equations generated up to now, e.g. if the same tie is
++!     defined a second time with slave and master exchanged: the
++!     equation may read 0=0. It is treated after all other ties by
++!     mpcinsert.f, which drops an equation following from the others
++!     
++              call tiedmpccircular(node,l,nodef,ratio,nnodelem,ipompc,
++     &             nodempc,coefmpc,labmpc,nmpc,ikmpc,ilmpc,-1,nmpc,
++     &             icircular)
++              if(icircular.eq.1) then
++                ncircular=ncircular+1
++                nlate=nlate+1
++                nodelate(1,nlate)=-node
++                nodelate(2,nlate)=l
++                nodelate(3,nlate)=nnodelem
++                do k=1,nnodelem
++                  nodelate(3+k,nlate)=nodef(k)
++                  ratiolate(k,nlate)=ratio(k)
++                enddo
++                cycle
++              endif
+ !     
+               nmpc=nmpc+1
+               labmpc(nmpc)='                    '
+@@ -544,6 +613,14 @@ c     write(*,*) '**regular solution'
+           do
+             node=node-ialset(j)
+             if(node.ge.ialset(j-1)) exit
++!     
++!     a node which belongs to the slave and to the master surface is
++!     tied already: its equation would read u=u, i.e. 0=0
++!     
++            if((imaster(node).eq.i).and.(iexpnode(node).eq.0)) then
++              nskipped=nskipped+1
++              cycle
++            endif
+ !     
+             do k=1,3
+               p(k)=co(k,node)
+@@ -755,6 +832,28 @@ c     &                                tietol(1,i)
+                   cycle
+                 endif
+               endif
++!     
++!     the slave node and the master nodes depend on each other through
++!     the equations generated up to now, e.g. if the same tie is
++!     defined a second time with slave and master exchanged: the
++!     equation may read 0=0. It is treated after all other ties by
++!     mpcinsert.f, which drops an equation following from the others
++!     
++              call tiedmpccircular(node,l,nodef,ratio,nnodelem,ipompc,
++     &             nodempc,coefmpc,labmpc,nmpc,ikmpc,ilmpc,-1,nmpc,
++     &             icircular)
++              if(icircular.eq.1) then
++                ncircular=ncircular+1
++                nlate=nlate+1
++                nodelate(1,nlate)=-node
++                nodelate(2,nlate)=l
++                nodelate(3,nlate)=nnodelem
++                do k=1,nnodelem
++                  nodelate(3+k,nlate)=nodef(k)
++                  ratiolate(k,nlate)=ratio(k)
++                enddo
++                cycle
++              endif
+ !     
+               nmpc=nmpc+1
+               labmpc(nmpc)='                    '
+@@ -797,86 +896,24 @@ c     &                                tietol(1,i)
+         enddo
+       endif
+       enddo
+-      enddo
+-!     
+-!     equations which have to be solved for a master node
+-!     
+-      if(nlate.gt.0) then
+-!     
+-!     nodes generated by the expansion of node k: ifirst(k),
+-!     inext(ifirst(k)).. (0: last one)
+ !     
+-        allocate(ifirst(nk),inext(nk))
+-        ifirst(1:nk)=0
+-        do j=1,nk
+-          k=iabs(iexpnode(j))
+-          if(k.eq.0) cycle
+-          inext(j)=ifirst(k)
+-          ifirst(k)=j
+-        enddo
+-!     
+-        do i=1,nlate
+-          node=nodelate(1,i)
+-          l=nodelate(2,i)
+-          nnodelem=nodelate(3,i)
+-          nexp=0
+-          j=ifirst(iabs(iexpnode(node)))
+-          do
+-            if((j.eq.0).or.(nexp.eq.100)) exit
+-            nexp=nexp+1
+-            nodeexp(nexp)=j
+-            j=inext(j)
+-          enddo
++      if(nskipped.gt.0) then
++        write(*,*) '*WARNING in gentiedmpc: ',nskipped,' slave nodes'
++        write(*,*) '         of *TIE ',
++     &       tieset(1,i)(1:index(tieset(1,i),' ')-1)
++        write(*,*) '         belong to its master surface, too:'
++        write(*,*) '         no tied constraint is generated for them'
++      endif
++      enddo
+ !     
+-!     nodelate(3..,i) is the list of nodes for mpcinsert.f now: slave
+-!     node, master nodes
++!     the equations in nodelate and ratiolate are generated in
++!     gentiedmpclate.f, where file 40 is closed, too
+ !     
+-          nodelate(3,i)=node
+-          coefs(1)=1.d0
+-          idirs(1)=l
+-          do k=1,nnodelem
+-            coefs(k+1)=-ratiolate(k,i)
+-            idirs(k+1)=l
+-          enddo
+-!     nmpc+1: the space was reserved in tiedcontact.c, which adapts
+-!     nmpc_ afterwards
+-!     
+-          call mpcinsert(nodelate(3,i),idirs,coefs,nnodelem+1,
+-     &         nodeexp,nexp,iabs(iexpnode(node)),0,1,ipompc,nodempc,
+-     &         coefmpc,labmpc,nmpc,nmpc+1,mpcfree,ikmpc,ilmpc,ikboun,
+-     &         ilboun,nboun,xboun,0,iamboun,isolexp)
+-!     
+-          if(isolexp.le.0) then
+-            write(*,*) '*WARNING in gentiedmpc:'
+-            write(*,*) '         DOF ',l,' of node ',
+-     &           node,' is not active;'
+-            write(*,*) '         no tied constraint ',
+-     &           'is generated'
+-            write(40,*) node
+-            iwrite=1
+-          endif
+-        enddo
+-        deallocate(ifirst,inext)
+-      endif
+-      deallocate(nodelate,ratiolate)
++      deallocate(imaster)
+ !     
+ !     number of tied MPC's
+ !     
+       nmpctied=nmpc-nmpctied
+-!     
+-      if(iwrite.eq.1) then
+-        write(*,*) '*INFO in gentiedmpc:'
+-        write(*,*) '      failed nodes are stored in file'
+-        write(*,*) '      ',fn(1:ilen+28)
+-        write(*,*) '      This file can be loaded into'
+-        write(*,*) '      an active cgx-session by typing'
+-        write(*,*) 
+-     &       '      read ',fn(1:ilen+28),' inp'
+-        write(*,*)
+-        close(40)
+-      else
+-        close(40,status='delete')
+-      endif
+ !     
+       return
+ !     
+diff --git a/src/gentiedmpclate.f b/src/gentiedmpclate.f
+new file mode 100644
+index 0000000..f06d20c
+--- /dev/null
++++ b/src/gentiedmpclate.f
+@@ -0,0 +1,179 @@
++!
++!     CalculiX - A 3-dimensional finite element program
++!              Copyright (C) 1998-2026 Guido Dhondt
++!
++!     This program is free software; you can redistribute it and/or
++!     modify it under the terms of the GNU General Public License as
++!     published by the Free Software Foundation(version 2);
++!     
++!
++!     This program is distributed in the hope that it will be useful,
++!     but WITHOUT ANY WARRANTY; without even the implied warranty of 
++!     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the 
++!     GNU General Public License for more details.
++!
++!     You should have received a copy of the GNU General Public License
++!     along with this program; if not, write to the Free Software
++!     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++!
++      subroutine gentiedmpclate(ilate,nlate,ncircular,nodelate,
++     &     ratiolate,iexpnode,nk,ipompc,nodempc,coefmpc,labmpc,nmpc,
++     &     mpcfree,ikmpc,ilmpc,ikboun,ilboun,nboun,xboun,iwrite,
++     &     jobnamef,nadded,ndropped)
++!
++!     tied equations which could not be generated in gentiedmpc.f:
++!
++!     1. equations in a node of a 1D/2D element which have to be solved
++!        for a master node (nodelate(1,i)>0)
++!     2. circular equations (nodelate(1,i)<0): the slave node and the
++!        master nodes depend on each other through other equations, e.g.
++!        because a tie is given twice with slave and master exchanged
++!        (u_s=u_m, u_m=u_s). After substitution such an equation may
++!        read 0=0. In that case it follows from the others and is
++!        dropped.
++!
++!     nodelate(1..2,i): slave node, direction
++!     nodelate(3,i): number of master nodes
++!     nodelate(3+k,i),ratiolate(k,i): master node k and its coefficient
++!
++!     ilate: first equation to be treated. At the end: nlate+1. If
++!            nodempc and coefmpc are too small: the first equation left.
++!            The fields have to be enlarged before the next call
++!     nadded,ndropped: number of circular equations generated and
++!            dropped
++!
++      implicit none
++!
++      character*20 labmpc(*)
++      character*132 jobnamef
++      character*256 fn
++!
++      integer ilate,nlate,ncircular,nodelate(12,*),iexpnode(*),nk,
++     &     ipompc(*),nodempc(3,*),nmpc,mpcfree,ikmpc(*),ilmpc(*),
++     &     ikboun(*),ilboun(*),nboun,iwrite,nadded,ndropped,node,l,k,j,
++     &     nnodelem,nexp,nodeexp(100),nodem,nodeex,iadd,isol,ilen,
++     &     nodes(10),idirs(10),iamboun(1)
++!
++      integer,allocatable::ifirst(:),inext(:)
++!
++      real*8 ratiolate(9,*),coefmpc(*),xboun(*),coefs(10)
++!
++      if(ilate.le.nlate) then
++!
++!     nodes generated by the expansion of node k: ifirst(k),
++!     inext(ifirst(k)).. (0: last one)
++!
++        allocate(ifirst(nk),inext(nk))
++        ifirst(1:nk)=0
++        do j=1,nk
++          k=iabs(iexpnode(j))
++          if(k.eq.0) cycle
++          inext(j)=ifirst(k)
++          ifirst(k)=j
++        enddo
++!
++        do
++          if(ilate.gt.nlate) exit
++          node=iabs(nodelate(1,ilate))
++          l=nodelate(2,ilate)
++          nnodelem=nodelate(3,ilate)
++!
++          nodes(1)=node
++          idirs(1)=l
++          coefs(1)=1.d0
++          do k=1,nnodelem
++            nodes(k+1)=nodelate(3+k,ilate)
++            idirs(k+1)=l
++            coefs(k+1)=-ratiolate(k,ilate)
++          enddo
++!
++          nexp=0
++          nodem=iabs(iexpnode(node))
++          nodeex=0
++          iadd=2
++          if(nodelate(1,ilate).gt.0) then
++            j=ifirst(nodem)
++            do
++              if((j.eq.0).or.(nexp.eq.100)) exit
++              nexp=nexp+1
++              nodeexp(nexp)=j
++              j=inext(j)
++            enddo
++          else
++!
++!     circular equation: any node with a coefficient which is not small
++!     may be the dependent one. The node of a 1D/2D element is only
++!     taken if there is no other one, since it may be subject to an SPC
++!     in a later step
++!
++            nodeex=nodem
++            nodem=0
++            iadd=3
++          endif
++!
++          call mpcinsert(nodes,idirs,coefs,nnodelem+1,nodeexp,nexp,
++     &         nodem,nodeex,iadd,ipompc,nodempc,coefmpc,labmpc,nmpc,
++     &         nmpc+1,mpcfree,ikmpc,ilmpc,ikboun,ilboun,nboun,xboun,0,
++     &         iamboun,isol)
++          if((isol.eq.-1).and.(nodeex.ne.0)) then
++            nodeex=0
++            call mpcinsert(nodes,idirs,coefs,nnodelem+1,nodeexp,nexp,
++     &           nodem,nodeex,iadd,ipompc,nodempc,coefmpc,labmpc,nmpc,
++     &           nmpc+1,mpcfree,ikmpc,ilmpc,ikboun,ilboun,nboun,xboun,
++     &           0,iamboun,isol)
++          endif
++!
++          if(isol.eq.-3) then
++            deallocate(ifirst,inext)
++            return
++          endif
++!
++          if(isol.le.0) then
++            write(*,*) '*WARNING in gentiedmpclate:'
++            write(*,*) '         DOF ',l,' of node ',
++     &           node,' is not active;'
++            write(*,*) '         no tied constraint ',
++     &           'is generated'
++            write(40,*) node
++            iwrite=1
++          elseif(nodelate(1,ilate).lt.0) then
++            if(isol.eq.1) then
++              nadded=nadded+1
++            else
++              ndropped=ndropped+1
++            endif
++          endif
++          ilate=ilate+1
++        enddo
++        deallocate(ifirst,inext)
++      endif
++!
++      if(ncircular.gt.0) then
++        write(*,*) '*WARNING in gentiedmpclate: the ties depend on'
++        write(*,*) '         each other, e.g. because a tie is defined'
++        write(*,*) '         twice with slave and master exchanged.'
++        write(*,*) '         Number of these equations generated: ',
++     &       nadded
++        write(*,*) '         Not generated, since they follow from'
++        write(*,*) '         the others (up to 1 % of the'
++        write(*,*) '         coefficients): ',ndropped
++      endif
++!
++      ilen=len_trim(jobnamef)
++      fn=jobnamef(1:ilen)//'_WarnNodeMissTiedContact.nam'
++      if(iwrite.eq.1) then
++        write(*,*) '*INFO in gentiedmpclate:'
++        write(*,*) '      failed nodes are stored in file'
++        write(*,*) '      ',fn(1:ilen+28)
++        write(*,*) '      This file can be loaded into'
++        write(*,*) '      an active cgx-session by typing'
++        write(*,*) 
++     &       '      read ',fn(1:ilen+28),' inp'
++        write(*,*)
++        close(40)
++      else
++        close(40,status='delete')
++      endif
++!
++      return
++      end
+diff --git a/src/mpcinsert.f b/src/mpcinsert.f
+index 40e51a8..15457e3 100644
+--- a/src/mpcinsert.f
++++ b/src/mpcinsert.f
+@@ -44,6 +44,14 @@
+ !     nodem:   node of a 1D/2D element (0: none)
+ !     nodeex:  node which must not be taken as dependent node (0: none)
+ !     iadd=0:  only check whether the equation is already satisfied
++!     iadd=1:  add the equation
++!     iadd=2:  add the equation; if nodempc and coefmpc are too small
++!              nothing is changed and isol=-3 is returned
++!     iadd=3:  as iadd=2; in addition the MPC with the smallest number
++!              is used first. The equations generated here only contain
++!              degrees of freedom which were independent at that time:
++!              in this order each one is used once, which is important
++!              if many of them depend on each other
+ !     
+ !     isol= 1: the equation was added
+ !     isol= 2: nothing to do: the equation follows from the other MPC's
+@@ -55,6 +63,7 @@
+ !              left, and their values do not satisfy the equation, or
+ !              a remaining term is governed by a nonlinear MPC
+ !     isol=-2: the equation is not satisfied (iadd=0 only)
++!     isol=-3: nodempc and coefmpc are too small (iadd>1 only)
+ !     
+       implicit none
+ !     
+@@ -64,9 +73,9 @@
+      &     iadd,ipompc(*),nodempc(3,*),nmpc,nmpc_,mpcfree,ikmpc(*),
+      &     ilmpc(*),ikboun(*),ilboun(*),nboun,nam,iamboun(*),isol,
+      &     nterm,nterm_,i,j,idof,id,impc,index,ipivot,igroup,
+-     &     igroupold,mpcfreeold,iamp,ifrozen
++     &     igroupold,mpcfreeold,iamp,ifrozen,nfree
+ !     
+-      integer,allocatable::nodet(:),idirt(:)
++      integer,allocatable::nodet(:),idirt(:),mpct(:)
+ !     
+       real*8 coefs(*),coefmpc(*),xboun(*),c,cmax,small,res,resmax
+ !     
+@@ -74,7 +83,7 @@
+ !     
+       isol=0
+       nterm_=max(100,2*nterms)
+-      allocate(nodet(nterm_),idirt(nterm_),coeft(nterm_))
++      allocate(nodet(nterm_),idirt(nterm_),coeft(nterm_),mpct(nterm_))
+       nterm=0
+       cmax=0.d0
+       do i=1,nterms
+@@ -91,6 +100,7 @@
+ !     
+       i=1
+       do
++        if(iadd.eq.3) call smallest(i)
+         if(i.gt.nterm) exit
+         if(dabs(coeft(i)).le.small) then
+           i=i+1
+@@ -157,8 +167,14 @@
+       elseif(iadd.eq.0) then
+         isol=-2
+       elseif(ipivot.gt.0) then
+-        call store
+-        isol=1
++        nfree=1
++        if(iadd.gt.1) call checkfree(nfree)
++        if(nfree.eq.1) then
++          call store
++          isol=1
++        else
++          isol=-3
++        endif
+       elseif(ifrozen.eq.0) then
+ !     
+ !     no free degree of freedom: checking the values of the SPC's
+@@ -187,7 +203,7 @@
+         if(dabs(res).gt.1.d-3*resmax) isol=-1
+       endif
+ !     
+-      deallocate(nodet,idirt,coeft)
++      deallocate(nodet,idirt,coeft,mpct)
+       return
+ !     
+       contains
+@@ -245,6 +261,9 @@
+         allocate(itmp(2*nterm_))
+         itmp(1:nterm)=idirt(1:nterm)
+         call move_alloc(itmp,idirt)
++        allocate(itmp(2*nterm_))
++        itmp(1:nterm)=mpct(1:nterm)
++        call move_alloc(itmp,mpct)
+         allocate(tmp(2*nterm_))
+         tmp(1:nterm)=coeft(1:nterm)
+         call move_alloc(tmp,coeft)
+@@ -254,8 +273,41 @@
+       nodet(nterm)=n
+       idirt(nterm)=l
+       coeft(nterm)=coef
++      if(iadd.eq.3) call dependent(n,l,mpct(nterm))
+       end subroutine addterm
+ !     
++!     term ipos, the MPC of which has the smallest number (nterm+1: none)
++!     
++      subroutine smallest(ipos)
++      integer ipos,ii
++      ipos=nterm+1
++      do ii=1,nterm
++        if((mpct(ii).eq.0).or.(dabs(coeft(ii)).le.small)) cycle
++        if(labmpc(mpct(ii)).ne.'                    ') then
++          if(own(nodet(ii))) ifrozen=1
++          cycle
++        endif
++        if(ipos.le.nterm) then
++          if(mpct(ii).gt.mpct(ipos)) cycle
++        endif
++        ipos=ii
++      enddo
++      end subroutine smallest
++!     
++!     ienough=1: nodempc has enough free entries for the equation
++!     
++      subroutine checkfree(ienough)
++      integer ienough,ii,jj
++      ienough=0
++      jj=mpcfree
++      do ii=1,nterm
++        if(dabs(coeft(ii)).le.small) cycle
++        jj=nodempc(3,jj)
++        if(jj.eq.0) return
++      enddo
++      ienough=1
++      end subroutine checkfree
++!     
+ !     storing the equation, term ipivot first
+ !     
+       subroutine store
+diff --git a/src/tiedcontact.c b/src/tiedcontact.c
+index 7a03001..8d34a15 100644
+--- a/src/tiedcontact.c
++++ b/src/tiedcontact.c
+@@ -39,10 +39,11 @@ void tiedcontact(ITG *ntie, char *tieset, ITG *nset, char *set,
+       *iendfield=NULL,*ifield=NULL,ntrimax,index,
+       ncont,ncone,*ipompc=NULL,*ikmpc=NULL,
+       *ilmpc=NULL,*nodempc=NULL,ismallsliding=0,neq,neqterms,
+-      nmpctied,mortar=0,*iexpnode=NULL,*ipe=NULL,*ime=NULL,*imastop=NULL,ifreeme;
++      nmpctied,*nodelate=NULL,nlate,ncircular,iwrite,ilate,nmpcold,
++      nadded=0,ndropped=0,mortar=0,*iexpnode=NULL,*ipe=NULL,*ime=NULL,*imastop=NULL,ifreeme;
+ 
+   double *xo=NULL,*yo=NULL,*zo=NULL,*x=NULL,*y=NULL,*z=NULL,
+-    *cg=NULL,*straight=NULL,*fmpc=NULL,*coefmpc=NULL;
++    *ratiolate=NULL,*cg=NULL,*straight=NULL,*fmpc=NULL,*coefmpc=NULL;
+ 
+   ipompc=*ipompcp;labmpc=*labmpcp;ikmpc=*ikmpcp;ilmpc=*ilmpcp;
+   fmpc=*fmpcp;nodempc=*nodempcp;coefmpc=*coefmpcp;
+@@ -180,13 +181,46 @@ void tiedcontact(ITG *ntie, char *tieset, ITG *nset, char *set,
+   
+   /* generating the tie MPC's */
+ 
++  nmpcold=*nmpc;
++  NNEW(nodelate,ITG,12*neq);
++  NNEW(ratiolate,double,9*neq);
++
+   FORTRAN(gentiedmpc,(tieset,ntie,itietri,ipkon,kon,
+ 		      lakon,set,istartset,iendset,ialset,cg,straight,
+ 		      koncont,co,xo,yo,zo,x,y,z,nx,ny,nz,nset,
+ 		      ifaceslave,istartfield,iendfield,ifield,
+ 		      ipompc,nodempc,coefmpc,nmpc,&nmpctied,mpcfree,ikmpc,ilmpc,
+ 		      labmpc,ithermal,tietol,nef,&ncont,imastop,ikboun,nboun,
+-		      kind1,jobnamef,iexpnode,nk,ilboun,xboun,&neq));
++		      kind1,jobnamef,iexpnode,nk,nodelate,ratiolate,&nlate,
++		      &ncircular,&iwrite));
++
++  /* equations which have to be solved for a master node or which
++     depend on other tie MPC's. The number of terms is not known in
++     advance: the fields are enlarged if needed */
++
++  ilate=1;
++  do{
++    FORTRAN(gentiedmpclate,(&ilate,&nlate,&ncircular,nodelate,ratiolate,
++			    iexpnode,nk,ipompc,nodempc,coefmpc,labmpc,nmpc,
++			    mpcfree,ikmpc,ilmpc,ikboun,ilboun,nboun,xboun,
++			    &iwrite,jobnamef,&nadded,&ndropped));
++    if(ilate>nlate) break;
++
++    /* the new entries are appended to the list of free entries, the last
++       one of which is always entry memmpc_ */
++
++    index=*memmpc_;
++    *memmpc_=(ITG)(1.1**memmpc_)+1000;
++    RENEW(nodempc,ITG,3**memmpc_);
++    RENEW(coefmpc,double,*memmpc_);
++    for(k=index;k<*memmpc_;k++){
++      nodempc[3*k-1]=k+1;
++    }
++    nodempc[3**memmpc_-1]=0;
++  }while(1);
++
++  nmpctied=*nmpc-nmpcold;
++  SFREE(nodelate);SFREE(ratiolate);
+ 
+   (*nmpc_)+=nmpctied;
+   
+diff --git a/src/tiedmpccircular.f b/src/tiedmpccircular.f
+new file mode 100644
+index 0000000..501fa20
+--- /dev/null
++++ b/src/tiedmpccircular.f
+@@ -0,0 +1,130 @@
++!
++!     CalculiX - A 3-dimensional finite element program
++!              Copyright (C) 1998-2026 Guido Dhondt
++!
++!     This program is free software; you can redistribute it and/or
++!     modify it under the terms of the GNU General Public License as
++!     published by the Free Software Foundation(version 2);
++!     
++!
++!     This program is distributed in the hope that it will be useful,
++!     but WITHOUT ANY WARRANTY; without even the implied warranty of 
++!     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the 
++!     GNU General Public License for more details.
++!
++!     You should have received a copy of the GNU General Public License
++!     along with this program; if not, write to the Free Software
++!     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++!
++      subroutine tiedmpccircular(node,idir,nodef,ratio,nnodelem,ipompc,
++     &     nodempc,coefmpc,labmpc,nmpc,ikmpc,ilmpc,nmpc1,nmpc2,
++     &     icircular)
++!
++!     checks a tied equation
++!
++!       u(node,idir) = sum ratio(k)*u(nodef(k),idir)
++!
++!     before it is generated. Each side is expressed by independent
++!     degrees of freedom with the help of the existing linear MPC's.
++!
++!     icircular=1: a degree of freedom occurs on both sides. The
++!                  coefficient of the dependent term may vanish
++!     icircular=0: the sides are independent of each other
++!
++!     nmpc1>=0: a circular equation is only reported if an MPC with
++!               nmpc1 < number of the MPC <= nmpc2 was used
++!
++      implicit none
++!
++      character*20 labmpc(*)
++!
++      integer node,idir,nodef(*),nnodelem,ipompc(*),nodempc(3,*),nmpc,
++     &     ikmpc(*),ilmpc(*),nmpc1,nmpc2,icircular,i,k,nleft,nall,iused
++!
++      integer,allocatable::list(:),itmp(:)
++!
++      real*8 ratio(*),coefmpc(*)
++!
++      allocate(list(100))
++      iused=0
++      if(nmpc1.lt.0) iused=1
++!
++!     degrees of freedom of the left side
++!
++      nall=0
++      call add(8*(node-1)+idir,1)
++      call expand(1)
++      nleft=nall
++!
++!     degrees of freedom of the right side
++!
++      do k=1,nnodelem
++        if(dabs(ratio(k)).lt.1.d-10) cycle
++        call add(8*(nodef(k)-1)+idir,nleft+1)
++      enddo
++      call expand(nleft+1)
++!
++!     common degrees of freedom
++!
++      icircular=0
++      if(iused.eq.1) then
++        do k=nleft+1,nall
++          do i=1,nleft
++            if(list(k).eq.list(i)) icircular=1
++          enddo
++        enddo
++      endif
++!
++      deallocate(list)
++      return
++!
++      contains
++!
++!     adds a degree of freedom, unless it is already in list(i1..nall)
++!
++      subroutine add(idof,i1)
++      integer idof,i1,ii
++      do ii=i1,nall
++        if(list(ii).eq.idof) return
++      enddo
++      if(nall.eq.size(list)) then
++        allocate(itmp(2*nall))
++        itmp(1:nall)=list(1:nall)
++        call move_alloc(itmp,list)
++      endif
++      nall=nall+1
++      list(nall)=idof
++      end subroutine add
++!
++!     adds the independent terms of the MPC's of all dependent degrees
++!     of freedom in list(i1..nall); each one is treated once
++!
++      subroutine expand(i1)
++      integer i1,ii,id,impc,index
++      ii=i1
++      do
++        if(ii.gt.nall) exit
++        call nident(ikmpc,list(ii),nmpc,id)
++        impc=0
++        if(id.gt.0) then
++          if(ikmpc(id).eq.list(ii)) impc=ilmpc(id)
++        endif
++        if(impc.gt.0) then
++          if(labmpc(impc).ne.'                    ') impc=0
++        endif
++        if(impc.gt.0) then
++          if((impc.gt.nmpc1).and.(impc.le.nmpc2)) iused=1
++          index=nodempc(3,ipompc(impc))
++          do
++            if(index.eq.0) exit
++            if(dabs(coefmpc(index)).gt.1.d-10) then
++              call add(8*(nodempc(1,index)-1)+nodempc(2,index),i1)
++            endif
++            index=nodempc(3,index)
++          enddo
++        endif
++        ii=ii+1
++      enddo
++      end subroutine expand
++!
++      end

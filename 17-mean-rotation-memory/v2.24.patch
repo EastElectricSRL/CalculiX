@@ -1,0 +1,538 @@
+From: east_electric <opensource@eastelectric.ro>
+Subject: [PATCH] Working fields of nonlinmpc.f; mean rotations in *MODAL DYNAMIC
+
+1. nonlinmpc.f uses aux(7*n) and iaux(2*n), n = number of terms of the longest
+   MPC. nonlingeo.c did not update n if MPC's were added or cascaded, and
+   dyna.c passed NULL pointers: writing out of bounds, crash.
+2. *MODAL DYNAMIC: the eigenmodes satisfy the mean rotation MPC's with the
+   coefficients of the *FREQUENCY step. The solution is a linear combination
+   of the modes, therefore these MPC's have to remain linear. If the model
+   also contains a knot or a rigid body, nonlinmpc.f is called for the
+   latter only: the label of the mean rotation MPC's is blank in labmpcupd.
+
+The patch does not depend on other patches.
+Tests: mpcfields, knotmodal (crash in version 2.24).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+diff --git a/src/dyna.c b/src/dyna.c
+index 3795c5c..1e58307 100644
+--- a/src/dyna.c
++++ b/src/dyna.c
+@@ -75,7 +75,7 @@ void dyna(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG *ne,
+ 	  double *t0g,double *t1g,ITG *imastload,double *pmastload){
+ 
+   char fneig[132]="",description[13]="            ",*lakon=NULL,*labmpc=NULL,
+-    *labmpcold=NULL,*tchar1=NULL,*tchar2=NULL,
++    *labmpcold=NULL,*labmpcupd=NULL,*tchar1=NULL,*tchar2=NULL,
+     *tchar3=NULL,cflag[1]=" ",jobnamef[396]="";
+ 
+   ITG nev,i,j,k,idof,*inum=NULL,id,intscheme=0,
+@@ -727,10 +727,13 @@ void dyna(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG *ne,
+     isteadystate=0;
+   }
+ 
+-  /* checking for nonlinear MPC's */
++  /* checking for nonlinear MPC's; mean rotation MPC's are kept linear:
++     the eigenmodes were calculated with their actual coefficients, and
++     they may have been cascaded (then, nonlinmpc.f cannot update them) */
+ 
+   for(i=0;i<*nmpc;i++){
+     if((strcmp1(&labmpc[20*i]," ")!=0)&&
++       (strcmp1(&labmpc[20*i],"MEANROT")!=0)&&
+        (strcmp1(&labmpc[20*i],"CYCLIC")!=0)&&
+        (strcmp1(&labmpc[20*i],"SUBCYCLIC")!=0)){
+       inonlinmpc=1;
+@@ -739,6 +742,27 @@ void dyna(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG *ne,
+     }
+   }
+ 
++  /* working fields for nonlinmpc.f: 7 values and 2 integers for each
++     term of the longest MPC. labmpcupd: labels in which the mean rotation
++     MPC's are blank, i.e. linear, for the case that the model also contains
++     other nonlinear MPC's (rigid bodies, knots..) */
++
++  if(inonlinmpc==1){
++    NNEW(labmpcupd,char,20**nmpc+1);
++    memcpy(labmpcupd,labmpc,sizeof(char)*20**nmpc);
++    for(i=0;i<*nmpc;i++){
++      if(strcmp1(&labmpc[20*i],"MEANROT")==0) memset(&labmpcupd[20*i],' ',20);
++    }
++    maxlenmpc=0;
++    for(i=0;i<*nmpc;i++){
++      k=0;
++      for(j=ipompc[i];j!=0;j=nodempc[3*j-1]) k++;
++      if(k>maxlenmpc) maxlenmpc=k;
++    }
++    NNEW(aux,double,7*maxlenmpc);
++    NNEW(iaux,ITG,2*maxlenmpc);
++  }
++
+   /* in case this is a perturbation step (which cannot occur because
+      of routine modaldynamics.f unless called by TRACE) the (d)loads are
+      calculated in a non-incremental way in order to take the change
+@@ -1721,7 +1745,7 @@ void dyna(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG *ne,
+        body MPC's */
+ 
+     if(inonlinmpc==1){
+-      FORTRAN(nonlinmpc,(co,vold,ipompc,nodempc,coefmpc,labmpc,
++      FORTRAN(nonlinmpc,(co,vold,ipompc,nodempc,coefmpc,labmpcupd,
+ 			 nmpc,ikboun,ilboun,nboun,xbounact,aux,iaux,
+ 			 &maxlenmpc,ikmpc,ilmpc,&icascade,
+ 			 kon,ipkon,lakon,ne,&reltime,&newstep,xboun,fmpc,
+@@ -1892,7 +1916,7 @@ void dyna(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG *ne,
+        body MPC's */
+ 
+     if(inonlinmpc==1){
+-      FORTRAN(nonlinmpc,(co,vold,ipompc,nodempc,coefmpc,labmpc,
++      FORTRAN(nonlinmpc,(co,vold,ipompc,nodempc,coefmpc,labmpcupd,
+ 			 nmpc,ikboun,ilboun,nboun,xbounact,aux,iaux,
+ 			 &maxlenmpc,ikmpc,ilmpc,&icascade,
+ 			 kon,ipkon,lakon,ne,&reltime,&newstep,xboun,fmpc,
+@@ -1909,6 +1933,7 @@ void dyna(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG *ne,
+ 			imdmpc,&nmdmpc,nmethod,&time));
+   }
+   
++  if(inonlinmpc==1){SFREE(aux);SFREE(iaux);SFREE(labmpcupd);}
+   SFREE(eei);
+   SFREE(vbounact);
+   SFREE(abounact);
+diff --git a/src/nonlingeo.c b/src/nonlingeo.c
+index d4e3276..2d0d3cf 100644
+--- a/src/nonlingeo.c
++++ b/src/nonlingeo.c
+@@ -110,7 +110,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+     *ipompc=NULL,*ikmpc=NULL,*ilmpc=NULL,i0ref,irref,icref,
+     *itiefac=NULL,*islavsurf=NULL,*islavnode=NULL,*imastnode=NULL,
+     *nslavnode=NULL,*nmastnode=NULL,*imastop=NULL,imat,inoelfree,
+-    *iponoels=NULL,*inoels=NULL,*islavsurfold=NULL,maxlenmpcref,
++    *iponoels=NULL,*inoels=NULL,*islavsurfold=NULL,maxlenaux,maxlenmpcref,
+     *islavact=NULL,mt=mi[1]+1,*nactdofinv=NULL,*ipe=NULL, 
+     *ime=NULL,*ikactmech=NULL,nactmech,inode,idir,neold,neini,
+     iemchange=0,nzsrad,*mast1rad=NULL,*irowrad=NULL,*icolrad=NULL,
+@@ -434,8 +434,19 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+   NNEW(b,double,neq[1]);
+   NNEW(vini,double,mt**nk);
+   
+-  NNEW(aux,double,7*maxlenmpc);
+-  NNEW(iaux,ITG,2*maxlenmpc);
++  /* working fields for nonlinmpc.f: 7 values and 2 integers for each
++     term of the longest MPC. maxlenmpc is determined in cascade.c. It
++     does not cover MPC's which were created afterwards, i.e. in a new
++     step */
++
++  for(i=0;i<*nmpc;i++){
++    k=0;
++    for(j=ipompc[i];j!=0;j=nodempc[3*j-1]) k++;
++    if(k>maxlenmpc) maxlenmpc=k;
++  }
++  maxlenaux=maxlenmpc;
++  NNEW(aux,double,7*maxlenaux);
++  NNEW(iaux,ITG,2*maxlenaux);
+   
+   /* allocating fields for the actual external loading */
+   
+@@ -2076,6 +2087,14 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+     /*  updating the nonlinear mpc's (also affects the boundary
+ 	conditions through the nonhomogeneous part of the mpc's) */
+       
++    /* cascading may have led to longer MPC's */
++
++    if(maxlenmpc>maxlenaux){
++      maxlenaux=maxlenmpc;
++      RENEW(aux,double,7*maxlenaux);
++      RENEW(iaux,ITG,2*maxlenaux);
++    }
++
+     FORTRAN(nonlinmpc,(co,vold,ipompc,nodempc,coefmpc,labmpc,
+ 		       nmpc,ikboun,ilboun,nboun,xbounact,aux,iaux,
+ 		       &maxlenmpc,ikmpc,ilmpc,&icascade,
+@@ -2447,6 +2466,14 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+ 	    t1act[k]=vold[mt*k];}
+ 	}
+ 
++	/* cascading may have led to longer MPC's */
++
++	if(maxlenmpc>maxlenaux){
++	  maxlenaux=maxlenmpc;
++	  RENEW(aux,double,7*maxlenaux);
++	  RENEW(iaux,ITG,2*maxlenaux);
++	}
++
+ 	FORTRAN(nonlinmpc,(co,vold,ipompc,nodempc,coefmpc,labmpc,
+ 			   nmpc,ikboun,ilboun,nboun,xbounact,aux,iaux,
+ 			   &maxlenmpc,ikmpc,ilmpc,&icascade,
+diff --git a/test/knotmodal.dat.ref b/test/knotmodal.dat.ref
+new file mode 100644
+index 0000000..b949906
+--- /dev/null
++++ b/test/knotmodal.dat.ref
+@@ -0,0 +1,182 @@
++
++                        S T E P       1
++
++
++     E I G E N V A L U E   O U T P U T
++
++ MODE NO    EIGENVALUE                       FREQUENCY   
++                                     REAL PART            IMAGINARY PART
++                           (RAD/TIME)      (CYCLES/TIME     (RAD/TIME)
++
++      1   0.3065714E+03   0.1750918E+02   0.2786673E+01   0.0000000E+00
++      2   0.1454355E+04   0.3813600E+02   0.6069533E+01   0.0000000E+00
++      3   0.2634037E+04   0.5132287E+02   0.8168288E+01   0.0000000E+00
++      4   0.2326040E+05   0.1525136E+03   0.2427329E+02   0.0000000E+00
++      5   0.5951581E+05   0.2439586E+03   0.3882722E+02   0.0000000E+00
++      6   0.7639731E+05   0.2764006E+03   0.4399053E+02   0.0000000E+00
++      7   0.2954248E+06   0.5435299E+03   0.8650548E+02   0.0000000E+00
++      8   0.4611576E+06   0.6790858E+03   0.1080799E+03   0.0000000E+00
++
++     P A R T I C I P A T I O N   F A C T O R S
++
++MODE NO.   X-COMPONENT     Y-COMPONENT     Z-COMPONENT     X-ROTATION      Y-ROTATION      Z-ROTATION
++
++      1  -0.3726809E-01  -0.1796299E-04   0.5062954E-01   0.2531477E-01  -0.1416494E+00   0.1863405E-01
++      2  -0.9910624E-05   0.5341300E-01   0.2026019E-07  -0.6612886E-01  -0.8644830E-14   0.1055595E+00
++      3   0.3270836E-01   0.1927387E-05   0.5520024E-01   0.2760012E-01  -0.5421886E-01  -0.1635419E-01
++      4   0.1052462E-04   0.4624552E-01   0.1765919E-04  -0.3083108E-02   0.7738005E-14   0.8000601E-01
++      5  -0.6516545E-05  -0.2202153E-01   0.1388503E-04  -0.8415792E-03   0.4708627E-14  -0.3043651E-01
++      6  -0.2618303E-01  -0.4607108E-04  -0.1539892E-01  -0.7699458E-02   0.6418851E-02   0.1309162E-01
++      7  -0.3985832E-01   0.3125769E-04   0.1466094E-01   0.7330472E-02  -0.9960952E-02   0.1993023E-01
++      8   0.3245678E-01  -0.1579276E-04   0.5417045E-02   0.2708522E-02  -0.4557194E-02  -0.1622871E-01
++
++     E F F E C T I V E   M O D A L   M A S S
++
++MODE NO.   X-COMPONENT     Y-COMPONENT     Z-COMPONENT     X-ROTATION      Y-ROTATION      Z-ROTATION
++
++      1   0.1388911E-02   0.3226690E-09   0.2563350E-02   0.6408375E-03   0.2006456E-01   0.3472276E-03
++      2   0.9822047E-10   0.2852948E-02   0.4104754E-15   0.4373026E-02   0.7473309E-28   0.1114280E-01
++      3   0.1069837E-02   0.3714822E-11   0.3047067E-02   0.7617666E-03   0.2939684E-02   0.2674596E-03
++      4   0.1107676E-09   0.2138648E-02   0.3118468E-09   0.9505553E-05   0.5987672E-28   0.6400962E-02
++      5   0.4246536E-10   0.4849478E-03   0.1927941E-09   0.7082556E-06   0.2217117E-28   0.9263812E-03
++      6   0.6855513E-03   0.2122545E-08   0.2371266E-03   0.5928165E-04   0.4120165E-04   0.1713906E-03
++      7   0.1588686E-02   0.9770432E-09   0.2149433E-03   0.5373582E-04   0.9922056E-04   0.3972143E-03
++      8   0.1053443E-02   0.2494114E-09   0.2934437E-04   0.7336093E-05   0.2076802E-04   0.2633709E-03
++TOTAL     0.5786427E-02   0.5476548E-02   0.6091831E-02   0.5906197E-02   0.2316544E-01   0.1991681E-01
++
++     T O T A L   E F F E C T I V E   M A S S
++
++           X-COMPONENT     Y-COMPONENT     Z-COMPONENT     X-ROTATION      Y-ROTATION      Z-ROTATION
++
++          0.6667333E-02   0.6667111E-02   0.6689111E-02   0.6263407E-02   0.2346800E-01   0.2065644E-01
++
++
++     F R A C T I O N   O F   T O T A L S
++
++           X-COMPONENT     Y-COMPONENT     Z-COMPONENT     X-ROTATION      Y-ROTATION      Z-ROTATION
++
++          0.8678773E+00   0.8214274E+00   0.9107086E+00   0.9429687E+00   0.9871075E+00   0.9641933E+00
++
++
++                        S T E P       2
++
++
++                                INCREMENT     1
++
++
++ displacements (vx,vy,vz) for set EN and time  0.5000000E-01
++
++         3  6.729295E-05  7.507108E-06  2.155324E-02
++        13  6.729295E-05 -7.507108E-06  2.155324E-02
++
++ total force (fx,fy,fz) for set CL and time  0.5000000E-01
++
++       -6.915653E-03 -5.127843E-15 -1.371058E-02
++
++                                INCREMENT     2
++
++
++ displacements (vx,vy,vz) for set EN and time  0.1000000E+00
++
++         3 -2.322151E-05  3.658415E-06  4.747126E-02
++        13 -2.322151E-05 -3.658415E-06  4.747126E-02
++
++ total force (fx,fy,fz) for set CL and time  0.1000000E+00
++
++        2.357827E-03 -2.942091E-15 -1.005510E-02
++
++                                INCREMENT     3
++
++
++ displacements (vx,vy,vz) for set EN and time  0.1500000E+00
++
++         3 -6.151535E-05  4.829995E-06  7.487352E-02
++        13 -6.151535E-05 -4.829995E-06  7.487352E-02
++
++ total force (fx,fy,fz) for set CL and time  0.1500000E+00
++
++        6.668866E-03 -3.830269E-15 -1.669647E-02
++
++                                INCREMENT     4
++
++
++ displacements (vx,vy,vz) for set EN and time  0.2000000E+00
++
++         3 -1.077034E-05  8.322606E-06  8.088218E-02
++        13 -1.077034E-05 -8.322606E-06  8.088218E-02
++
++ total force (fx,fy,fz) for set CL and time  0.2000000E+00
++
++        1.288228E-03 -6.397660E-15 -2.251374E-02
++
++                                INCREMENT     5
++
++
++ displacements (vx,vy,vz) for set EN and time  0.2500000E+00
++
++         3 -3.830035E-05  1.817410E-06  5.078119E-02
++        13 -3.830035E-05 -1.817410E-06  5.078119E-02
++
++ total force (fx,fy,fz) for set CL and time  0.2500000E+00
++
++        3.784292E-03 -2.366163E-15 -7.912660E-03
++
++                                INCREMENT     6
++
++
++ displacements (vx,vy,vz) for set EN and time  0.3000000E+00
++
++         3  5.044738E-05  7.677475E-06  2.683955E-02
++        13  5.044738E-05 -7.677475E-06  2.683955E-02
++
++ total force (fx,fy,fz) for set CL and time  0.3000000E+00
++
++       -4.912326E-03 -5.197232E-15 -1.581515E-02
++
++                                INCREMENT     7
++
++
++ displacements (vx,vy,vz) for set EN and time  0.3500000E+00
++
++         3  1.494114E-05  1.627401E-06  2.044124E-03
++        13  1.494114E-05 -1.627401E-06  2.044124E-03
++
++ total force (fx,fy,fz) for set CL and time  0.3500000E+00
++
++       -1.638848E-03 -5.286570E-16 -1.390996E-03
++
++                                INCREMENT     8
++
++
++ displacements (vx,vy,vz) for set EN and time  0.4000000E+00
++
++         3  4.049256E-05  4.737669E-06  1.422064E-02
++        13  4.049256E-05 -4.737669E-06  1.422064E-02
++
++ total force (fx,fy,fz) for set CL and time  0.4000000E+00
++
++       -4.281945E-03 -3.344547E-15 -7.572657E-03
++
++                                INCREMENT     9
++
++
++ displacements (vx,vy,vz) for set EN and time  0.4500000E+00
++
++         3  7.223087E-06  6.351423E-06  4.525381E-02
++        13  7.223087E-06 -6.351423E-06  4.525381E-02
++
++ total force (fx,fy,fz) for set CL and time  0.4500000E+00
++
++       -4.654451E-04 -5.061923E-15 -1.580748E-02
++
++                                INCREMENT    10
++
++
++ displacements (vx,vy,vz) for set EN and time  0.5000000E+00
++
++         3 -6.204200E-05  2.441096E-06  6.854294E-02
++        13 -6.204200E-05 -2.441096E-06  6.854294E-02
++
++ total force (fx,fy,fz) for set CL and time  0.5000000E+00
++
++        6.402704E-03 -2.352285E-15 -1.171723E-02
+diff --git a/test/knotmodal.inp b/test/knotmodal.inp
+new file mode 100644
+index 0000000..09946e4
+--- /dev/null
++++ b/test/knotmodal.inp
+@@ -0,0 +1,49 @@
++** *MODAL DYNAMIC with a knot (fold line of a shell) and mean rotation MPCs (clamped rotations) in one model:
++** the mean rotation MPCs are linear in modal dynamics, the MPCs of the knot are updated
++** folded S4 plate, the force on the nodes of the fold is constant from t=0 on
++** direct integration (*DYNAMIC, step 0.002): U3 of the fold = 0.06852 at t=0.5
++*NODE, NSET=NALL
++1, 0, 0, 0
++2, 1, 0, 0
++3, 2, 0, 0
++11, 0, 1, 0
++12, 1, 1, 0
++13, 2, 1, 0
++101, 2, 0, 1
++102, 2, 0, 2
++111, 2, 1, 1
++112, 2, 1, 2
++*ELEMENT, TYPE=S4, ELSET=E
++1, 1, 2, 12, 11
++2, 2, 3, 13, 12
++3, 3, 101, 111, 13
++4, 101, 102, 112, 111
++*NSET, NSET=CL
++1, 11
++*NSET, NSET=EN
++3, 13
++*MATERIAL, NAME=M
++*ELASTIC
++1000., 0.3
++*DENSITY
++1.E-3
++*SHELL SECTION, ELSET=E, MATERIAL=M
++0.2
++*BOUNDARY
++CL, 1, 6
++*STEP
++*FREQUENCY, STORAGE=YES
++8
++*CLOAD
++EN, 3, 0.
++*END STEP
++*STEP
++*MODAL DYNAMIC
++0.05, 0.5
++*CLOAD
++EN, 3, 0.006
++*NODE PRINT, NSET=EN
++U
++*NODE PRINT, NSET=CL, TOTALS=ONLY
++RF
++*END STEP
+diff --git a/test/mpcfields.dat.ref b/test/mpcfields.dat.ref
+new file mode 100644
+index 0000000..6d9f290
+--- /dev/null
++++ b/test/mpcfields.dat.ref
+@@ -0,0 +1,22 @@
++
++                        S T E P       1
++
++
++                                INCREMENT     2
++
++
++ displacements (vx,vy,vz) for set NTIP and time  0.1000000E+01
++
++        21  0.000000E+00  0.000000E+00  0.000000E+00
++        22  0.000000E+00  0.000000E+00  0.000000E+00
++
++                        S T E P       2
++
++
++                                INCREMENT     2
++
++
++ displacements (vx,vy,vz) for set NTIP and time  0.2000000E+01
++
++        21 -1.322358E-04 -3.699576E-18 -4.280969E-02
++        22 -1.322358E-04 -3.699690E-18 -4.280969E-02
+diff --git a/test/mpcfields.inp b/test/mpcfields.inp
+new file mode 100644
+index 0000000..11babd2
+--- /dev/null
++++ b/test/mpcfields.inp
+@@ -0,0 +1,97 @@
++** a mean rotation MPC (moment on a shell) is created in step 2, it is longer than all MPCs of step 1;
++** in step 1 linear and nonlinear MPCs are cascaded
++** cantilever strip, length 10, width 1, thickness 0.2, E=210000, nu=0, S4, clamped by the displacements of the first two node rows
++** tip moment 2 x 0.07 about y: by hand |U3| = 0.0405 (clamped at x=1) to 0.0435 (first bay free to bend), linear theory; node 300: cos(0.1)-1, sin(0.1)
++*NODE, NSET=NALL
++1, 0, 0., 0.
++2, 0, 1., 0.
++3, 1, 0., 0.
++4, 1, 1., 0.
++5, 2, 0., 0.
++6, 2, 1., 0.
++7, 3, 0., 0.
++8, 3, 1., 0.
++9, 4, 0., 0.
++10, 4, 1., 0.
++11, 5, 0., 0.
++12, 5, 1., 0.
++13, 6, 0., 0.
++14, 6, 1., 0.
++15, 7, 0., 0.
++16, 7, 1., 0.
++17, 8, 0., 0.
++18, 8, 1., 0.
++19, 9, 0., 0.
++20, 9, 1., 0.
++21, 10, 0., 0.
++22, 10, 1., 0.
++*ELEMENT, TYPE=S4, ELSET=ES
++1, 1, 3, 4, 2
++2, 3, 5, 6, 4
++3, 5, 7, 8, 6
++4, 7, 9, 10, 8
++5, 9, 11, 12, 10
++6, 11, 13, 14, 12
++7, 13, 15, 16, 14
++8, 15, 17, 18, 16
++9, 17, 19, 20, 18
++10, 19, 21, 22, 20
++*NODE, NSET=NALL
++101, 0., 5., 0.
++102, 1., 5., 0.
++103, 1., 6., 0.
++104, 0., 6., 0.
++105, 0., 5., 1.
++106, 1., 5., 1.
++107, 1., 6., 1.
++108, 0., 6., 1.
++200, 0., 5., 0.
++201, 0., 5., 0.
++300, 0., 9., 0.
++*ELEMENT, TYPE=C3D8, ELSET=EB
++101, 101, 102, 103, 104, 105, 106, 107, 108
++*NSET, NSET=NB, GENERATE
++101, 108
++*RIGID BODY, NSET=NB, REF NODE=200, ROT NODE=201
++** node 300 follows node 102 of the rigid body: linear and nonlinear MPC are cascaded in step 1
++*EQUATION
++2
++300, 1, 1., 102, 1, -1.
++*EQUATION
++2
++300, 2, 1., 102, 2, -1.
++*SOLID SECTION, ELSET=EB, MATERIAL=M
++*NSET, NSET=NTIP
++21, 22
++*MATERIAL, NAME=M
++*ELASTIC
++210000., 0.
++*DENSITY
++1.E-9
++*SHELL SECTION, ELSET=ES, MATERIAL=M
++0.2
++*BOUNDARY
++1, 1, 3
++2, 1, 3
++3, 1, 3
++4, 1, 3
++*STEP, NLGEOM, INC=100
++*STATIC
++0.5, 1.
++*BOUNDARY
++200, 1, 3
++201, 1, 2
++300, 3, 3
++201, 3, 3, 0.1
++*NODE PRINT, NSET=NTIP, FREQUENCY=1000
++U
++*END STEP
++*STEP, NLGEOM, INC=100
++*STATIC
++0.5, 1.
++*CLOAD
++21, 5, 0.07
++22, 5, 0.07
++*NODE PRINT, NSET=NTIP, FREQUENCY=1000
++U
++*END STEP

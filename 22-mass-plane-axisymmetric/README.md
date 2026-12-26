@@ -1,0 +1,17 @@
+# Mass of plane and axisymmetric elements in implicit dynamics
+
+[Issue 306](https://github.com/Dhondtguido/CalculiX/issues/306)
+
+**Needs.** No other patch. With PaStiX 6.4.0 and several threads add [pull request 352](https://github.com/Dhondtguido/CalculiX/pull/352), see the [main page](../README.md#pastix-640-with-several-threads).
+
+**Symptom.** CPS4, CPE4, CAX4, CPS8R, CPE8R and CAX8R have half their mass in `*DYNAMIC`. No message.
+
+**Cause.** `src/e_c3d.f` integrates half the thickness and does not double the mass. Published by sandervdbroek.
+
+**Change.** The mass is doubled, like the stiffness.
+
+**How the code works.** `nonlingeo.c` computes the mass matrix once, before the first increment, with `mass=1`. In an implicit step it sets `intscheme=1` for this call. The block in `e_c3d.f` which adds the mirrored half (`iperm`) was only executed for `intscheme=0`. `intscheme=1` gives more integration points to C3D8R, C3D20R and C3D4, but these plane and axisymmetric elements have 4 points over half the thickness in both cases. So the block is needed in both cases. I extended the condition and did not copy the block. In this call it therefore also completes the stiffness matrix and the load vector of the element.
+
+**Check.** `mass_plane.inp`, free body, by hand U1 = 0.0125. ccx 2.22 and 2.24 give 0.025; patched 0.0125.
+
+**Limits.** All implicit dynamic results with these elements change.

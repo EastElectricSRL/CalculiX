@@ -1,0 +1,28 @@
+# Beams with a turned section or large rotations
+
+[Issue 124](https://github.com/Dhondtguido/CalculiX/issues/124)
+
+**Needs.** [03-rigid-body-mpc](../03-rigid-body-mpc/README.md), [09-coupling-on-edges](../09-coupling-on-edges/README.md), [10-tie-on-2d-and-1d-elements](../10-tie-on-2d-and-1d-elements/README.md), [12-mpc-between-steps](../12-mpc-between-steps/README.md), [14-rotations-in-several-steps](../14-rotations-in-several-steps/README.md), [15-shell-rotations](../15-shell-rotations/README.md). Apply all in the order of their numbers, this one last. A moment that is new in an NLGEOM step can still crash ccx without [17-mean-rotation-memory](../17-mean-rotation-memory/README.md); add it.
+
+**Symptom.** Wrong bending for a moment or a rotation if the section is not parallel to the global axes, and in NLGEOM with two components. No message.
+
+**Cause.** The mean rotation is taken from the corners one by one. Published by sandervdbroek.
+
+**Change.** The rotation vector of the whole section is used. In NLGEOM the stiffness of the moment is added.
+
+**How the code works.** The label `MEANROTBSB` marks a beam section. Its tenth character is now used, so the angle node is written to columns 11 to 20 (patch 14: 10 to 20). `usermpc.f` (start) and `umpc_mean_rot.f` (iterations) then call `beamsectionrot.f` and skip the old loop over the corners.
+
+| new routine | what it does |
+|---|---|
+| `beamsectionrot.f` | rotation of the section (less than pi) and its derivatives |
+| `beamrotpivot.f` | chooses the dependent term; up to three equations share four nodes |
+| `beamrotini.f` | start angle if the beam is already deformed |
+| `beamrotasym.f` | sets `nasym=1` if a moment acts |
+| `beamrotstiff.f` | adds the stiffness of the moment |
+
+- `(icascade==2)?nodempcref:nodempc`: the angle is found as term 13. `cascade.c` can change the terms; `nodempcref` is the copy made before.
+- `beamrotstiff.f` calls `beamsectionrot.f` twice per displacement, with +h and -h (central difference).
+
+**Check.** `beam_turned_section.inp`, tip by hand: U1 = 0, U2 = -0.02857. ccx 2.22 and 2.24 give U1 = 0.0495; patched U1 = 0, U2 = -0.02857.
+
+**Limits.** **Results change:** in NLGEOM a prescribed rotation is now a rotation vector, as for `*RIGID BODY`. Not solved: with a round or elliptic section only 71 to 76 % of a prescribed rotation arrives, as before ([topic 1286](https://calculix.discourse.group/t/1286)). Without [23-restart-moments-axisymmetric](../23-restart-moments-axisymmetric/README.md) a restart file written after a new moment in an NLGEOM step can crash ccx when it is read.

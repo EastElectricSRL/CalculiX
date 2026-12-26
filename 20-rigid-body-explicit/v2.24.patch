@@ -1,0 +1,742 @@
+From: east_electric <opensource@eastelectric.ro>
+Subject: [PATCH] *RIGID BODY, *CLOAD and *EQUATION on 1D and 2D elements in
+ *DYNAMIC, EXPLICIT (#59, #367)
+
+Only the diagonal of the mass matrix is used in an explicit calculation. The
+MPC  u_1 + ... + u_n = n*u_node  leads to off-diagonal terms if u_1 is
+eliminated; they were dropped, i.e. the mass was wrong. It is replaced by the
+equivalent equations with n-1 new unknowns d_j
+
+  u_k = u_node + sum_j s(j,k)*d_j ,   s = +1 or -1, orthogonal rows.
+
+For n nodes of equal mass m the kinetic energy is
+  T = n*m/2*( v_node**2 + sum_j v_dj**2 ),
+so the matrix is diagonal and nothing is lost (gen3dexplicit.f).
+checkexplmpc.c accepts only those MPC's for which this holds.
+
+Reported by FEA-eng (#59) and sandervdbroek (#367). Needs 03-rigid-body-mpc, 09-coupling-on-edges, 10-tie-on-2d-and-1d-elements, 18-dynamic-reduced-elements, 19-initial-velocity.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+diff --git a/src/CalculiX.h b/src/CalculiX.h
+index 31149af..ec6ad55 100644
+--- a/src/CalculiX.h
++++ b/src/CalculiX.h
+@@ -684,6 +684,9 @@ void FORTRAN(characteristiclength,(double *co,ITG *istartcrackfro,
+ 				   ITG *iendcrackfro,ITG *ncrack,ITG *ifront,
+ 				   double *charlen,double *datarget));
+ 
++void checkexplmpc(ITG *ipompc,ITG *nodempc,double *coefmpc,char *labmpc,
++		  ITG *nmpc,ITG *ikmpc,ITG *ilmpc,ITG *nk);
++
+ void checkconvergence(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,
+           ITG *ne,double *stn,ITG *nmethod,
+           ITG *kode,char *filab,double *een,double *t1act,
+diff --git a/src/Makefile.inc b/src/Makefile.inc
+index 48f971d..e9302ce 100644
+--- a/src/Makefile.inc
++++ b/src/Makefile.inc
+@@ -371,6 +371,7 @@ gen3dboun.f \
+ gen3dchanoutput.f \
+ gen3dconnect.f \
+ gen3delem.f \
++gen3dexplicit.f \
+ gen3dforc.f \
+ gen3dfrom1d.f \
+ gen3dfrom2d.f \
+@@ -778,6 +779,7 @@ rhs.f \
+ rhsnodef.f \
+ rigidbodys.f \
+ rigidmpc.f \
++rigidnope.f \
+ rimseal_calc.f \
+ rimseal.f \
+ robustdesigns.f \
+@@ -1018,6 +1020,7 @@ checkconvergence.c \
+ checkconvnet.c \
+ checkdivergence.c \
+ checkeigdof.c \
++checkexplmpc.c \
+ checkinclength.c \
+ compare.c \
+ compfluidfem.c \
+diff --git a/src/calinput.f b/src/calinput.f
+index 665549f..4adfbd3 100644
+--- a/src/calinput.f
++++ b/src/calinput.f
+@@ -1343,7 +1343,7 @@ c
+      &     iperturb,tinc,tper,tmin,tmax,ctrl,typeboun,nmethod,nset,set,
+      &     istartset,iendset,ialset,prop,ielprop,vold,mi,nkon,ielmat,
+      &     icomposite,t0g,t1g,idefforc,iamt1,orname,orab,norien,norien_,
+-     &     ielorien,jobnamec,ne2boun,veold,itied)
++     &     ielorien,jobnamec,ne2boun,veold,itied,iexpl)
+ !     
+ !     SPC's in degrees of freedom which are determined by a tie
+ !     
+diff --git a/src/checkexplmpc.c b/src/checkexplmpc.c
+new file mode 100644
+index 0000000..ddccc15
+--- /dev/null
++++ b/src/checkexplmpc.c
+@@ -0,0 +1,123 @@
++/*     CalculiX - A 3-dimensional finite element program                 */
++/*              Copyright (C) 1998-2026 Guido Dhondt                          */
++
++/*     This program is free software; you can redistribute it and/or     */
++/*     modify it under the terms of the GNU General Public License as    */
++/*     published by the Free Software Foundation(version 2);    */
++/*                                                                       */
++
++/*     This program is distributed in the hope that it will be useful,   */
++/*     but WITHOUT ANY WARRANTY; without even the implied warranty of    */ 
++/*     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the      */
++/*     GNU General Public License for more details.                      */
++
++/*     You should have received a copy of the GNU General Public License */
++/*     along with this program; if not, write to the Free Software       */
++/*     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.         */
++
++
++#include <unistd.h>
++#include <stdio.h>
++#include <math.h>
++#include <stdlib.h>
++#include "CalculiX.h"
++
++/* explicit dynamics: checks MPC's which depend on each other if at least
++   one of them is nonlinear.
++
++   The mass matrix is diagonal: off-diagonal terms due to the elimination of
++   the dependent degrees of freedom are dropped. Let p be a degree of freedom
++   which is dependent in a rigid body MPC and let it be used in the linear
++   MPC's
++
++      u_i=c_ip*u_p+sum_q c_iq*u_q.
++
++   For equal masses in the nodes i the terms dropped are sum_i(c_ip*c_iq).
++   They have to vanish. This applies to MPC's with only one independent term
++   (plane stress, plane strain and axisymmetric elements) and to the MPC's
++   generated in gen3dexplicit.f (shells, membranes, beams and trusses). All
++   other MPC's of this kind are not allowed. */
++
++void checkexplmpc(ITG *ipompc,ITG *nodempc,double *coefmpc,char *labmpc,
++		  ITG *nmpc,ITG *ikmpc,ITG *ilmpc,ITG *nk){
++
++  ITG i,j,k,index,index1,idof,id,idofp,error=0,*iowner=NULL,*itype=NULL;
++
++  double cp,*sum=NULL;
++
++  /* itype=0: linear, itype=1: rigid body or knot, itype=2: other */
++
++  NNEW(itype,ITG,*nmpc);
++  NNEW(iowner,ITG,8**nk);
++  NNEW(sum,double,8**nk);
++  
++  for(i=0;i<*nmpc;i++){
++    if(strcmp1(&labmpc[20*i],"                    ")==0) itype[i]=0;
++    else if((strcmp1(&labmpc[20*i],"RIGID")==0)||
++	    (strcmp1(&labmpc[20*i],"KNOT")==0)) itype[i]=1;
++    else itype[i]=2;
++  }
++
++  for(i=0;i<*nmpc;i++){
++
++    /* loop over the independent terms of MPC i */
++    
++    for(index=nodempc[3*ipompc[i]-1];index!=0;index=nodempc[3*index-1]){
++      if(nodempc[3*index-3]<=0) continue;
++      idof=8*(nodempc[3*index-3]-1)+nodempc[3*index-2];
++      FORTRAN(nident,(ikmpc,&idof,nmpc,&id));
++      if((id<=0)||(ikmpc[id-1]!=idof)) continue;
++
++      /* this term is dependent in MPC j */
++      
++      j=ilmpc[id-1]-1;
++      if((itype[i]==0)&&(itype[j]==0)) continue;
++      if((itype[i]==2)||(itype[j]==2)){error=nodempc[3*index-3];break;}
++      if(itype[i]==1){
++
++	/* MPC j is linear: only one independent term */
++
++	if(itype[j]==0){
++	  index1=nodempc[3*ipompc[j]-1];
++	  if((index1!=0)&&(nodempc[3*index1-1]!=0)){
++	    error=nodempc[3*index-3];break;}
++	}
++	continue;
++      }
++
++      /* MPC i is linear, MPC j is a rigid body MPC */
++
++      idofp=idof;
++      cp=coefmpc[index-1]/coefmpc[ipompc[i]-1];
++      for(index1=nodempc[3*ipompc[i]-1];index1!=0;index1=nodempc[3*index1-1]){
++	if(index1==index) continue;
++	k=8*(nodempc[3*index1-3]-1)+nodempc[3*index1-2];
++	if((iowner[k]!=0)&&(iowner[k]!=idofp)){
++	  error=nodempc[3*index-3];break;}
++	iowner[k]=idofp;
++	sum[k]+=cp*coefmpc[index1-1]/coefmpc[ipompc[i]-1];
++      }
++      if(error!=0) break;
++    }
++    if(error!=0) break;
++  }
++
++  if(error==0){
++    for(k=0;k<8**nk;k++){
++      if(fabs(sum[k])>1.e-6){error=iowner[k]/8+1;break;}
++    }
++  }
++
++  if(error!=0){
++    printf(" *ERROR in checkexplmpc: linear and nonlinear MPC's depend\n");
++    printf("        on each other in node %" ITGFORMAT "\n",error);
++    printf("        This is only allowed in an explicit dynamic calculation\n");
++    printf("        if the elimination of the dependent degrees of freedom\n");
++    printf("        leaves the mass matrix diagonal\n");
++    FORTRAN(stop,());
++  }
++
++  SFREE(itype);SFREE(iowner);SFREE(sum);
++
++  return;
++}
+diff --git a/src/gen3delem.f b/src/gen3delem.f
+index b23b367..c1ab352 100644
+--- a/src/gen3delem.f
++++ b/src/gen3delem.f
+@@ -26,7 +26,7 @@
+      &     iperturb,tinc,tper,tmin,tmax,ctrl,typeboun,nmethod,nset,set,
+      &     istartset,iendset,ialset,prop,ielprop,vold,mi,nkon,ielmat,
+      &     icomposite,t0g,t1g,idefforc,iamt1,orname,orab,norien,norien_,
+-     &     ielorien,jobnamec,ne2boun,veold,itied)
++     &     ielorien,jobnamec,ne2boun,veold,itied,iexpl)
+ !     
+ !     generates three-dimensional elements:
+ !     for plane stress
+@@ -35,6 +35,8 @@
+ !     for beam elements
+ !     
+       implicit none
++!
++      logical trussexpl
+ !     
+       character*1 typeboun(*)
+       character*8 lakon(*)
+@@ -55,13 +57,20 @@
+      &     ielprop(*),mi(*),nope,ilen,ilink,ielem,indexk,nexp,k,
+      &     ielmat(mi(3),*),iponor(2,*),knor(*),ixfree,ikfree,icomposite,
+      &     idefforc(*),idim,iamt1(*),norien,norien_,ielorien(mi(3),*),
+-     &     ne2boun(2,*),itied
++     &     ne2boun(2,*),itied,iexpl,iel,iknor,inext
++!     
++!     trussexpl is kept for the next steps. It is not stored in the
++!     restart file
++!     
++      save trussexpl
+ !     
+       real*8 coefmpc(*),thicke(mi(3),*),xnor(*),thickn(2,*),tinc,
+      &     tper,tmin,t0g(2,*),t1g(2,*),e1(3),e2(3),xt1(3),orab(7,*),
+      &     tmax,offset(2,*),t0(*),t1(*),xforc(*),trab(7,*),co(3,*),
+      &     xboun(*),pi,ctrl(*),prop(*),vold(0:mi(2),*),veold(0:mi(2),*),
+      &     coloc(3,8),phi
++!     
++      data trussexpl /.false./
+ !     
+       data neigh /1,9,2,12,4,17,5,2,9,1,10,3,18,6,
+      &     3,11,4,10,2,19,7,4,11,3,12,1,20,8,
+@@ -72,6 +81,15 @@
+      &     -1.d0,1.d0,-1.d0,
+      &     -1.d0,-1.d0,1.d0,1.d0,-1.d0,1.d0,1.d0,1.d0,1.d0,-1.d0,
+      &     1.d0,1.d0/
++!     
++      if(istep.eq.1) trussexpl=.false.
++      if((istep.gt.1).and.(iexpl.le.1).and.trussexpl) then
++        write(*,*) '*ERROR in gen3delem: truss elements in an explicit'
++        write(*,*) '       dynamic first step followed by another'
++        write(*,*) '       procedure: the rotation of the trusses'
++        write(*,*) '       about their axis is not restrained'
++        call exit(201)
++      endif
+ !     
+       iflagpl=0
+       pi=4.d0*datan(1.d0)
+@@ -230,7 +248,7 @@
+      &       mpcfree,ikmpc,ilmpc,labmpc,ikboun,ilboun,nboun,nboun_,
+      &       nodeboun,ndirboun,xboun,iamboun,typeboun,nam,ntrans,inotr,
+      &       trab,ikfree,ixfree,nmethod,ithermal,istep,mi,icomposite,
+-     &       ielmat,vold,iflagpl)
++     &       ielmat,vold,iflagpl,iexpl)
+ !     
+       endif
+ !     
+@@ -284,6 +302,8 @@
+ !     
+             elseif((lakon(i)(1:1).eq.'B').or.
+      &             (lakon(i)(1:1).eq.'T')) then
++              if((iexpl.gt.1).and.(lakon(i)(1:1).eq.'T'))
++     &             trussexpl=.true.
+               iexpand=1
+               call gen3dfrom1d(i,kon,ipkon,lakon,ne,iponor,xnor,knor,
+      &             thicke,ntrans,inotr,trab,nk,nk_,co,offset,mi)
+@@ -538,6 +558,34 @@ c     Bernhardi end
+      &       nk_,co,thicke,nodeboun,ndirboun,ikboun,ilboun,nboun,nboun_,
+      &       iamboun,typeboun,xboun,nmethod,iperturb,istep,vold,mi,
+      &       idefforc,itied)
++!     
++!     explicit dynamics: replacing the connections between the nodes
++!     of shells, membranes, beams and trusses and the expanded nodes
++!     by equations which leave the mass matrix diagonal
++!     
++        if(iexpl.gt.1) then
++          do i=1,iponoel2dmax
++            if(rig(i).ne.0) cycle
++            inext=iponoel2d(i)
++            do
++              if(inext.eq.0) exit
++              iel=inoel2d(1,inext)
++              if(ipkon(iel).ge.0) then
++                iknor=iponor(2,ipkon(iel)+inoel2d(2,inext))
++                if(lakon(iel)(7:7).eq.'L') then
++                  call gen3dexplicit(ipompc,nodempc,coefmpc,nmpc,
++     &                 nmpc_,mpcfree,ikmpc,ilmpc,labmpc,nk,nk_,co,
++     &                 vold,veold,mi,i,knor(iknor+1),2)
++                elseif(lakon(iel)(7:7).eq.'B') then
++                  call gen3dexplicit(ipompc,nodempc,coefmpc,nmpc,
++     &                 nmpc_,mpcfree,ikmpc,ilmpc,labmpc,nk,nk_,co,
++     &                 vold,veold,mi,i,knor(iknor+1),4)
++                endif
++              endif
++              inext=inoel2d(3,inext)
++            enddo
++          enddo
++        endif
+       endif
+ !     
+       close(27)
+diff --git a/src/gen3dexplicit.f b/src/gen3dexplicit.f
+new file mode 100644
+index 0000000..fac142b
+--- /dev/null
++++ b/src/gen3dexplicit.f
+@@ -0,0 +1,177 @@
++!
++!     CalculiX - A 3-dimensional finite element program
++!              Copyright (C) 1998-2026 Guido Dhondt
++!
++!     This program is free software; you can redistribute it and/or
++!     modify it under the terms of the GNU General Public License as
++!     published by the Free Software Foundation(version 2);
++!     
++!
++!     This program is distributed in the hope that it will be useful,
++!     but WITHOUT ANY WARRANTY; without even the implied warranty of 
++!     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the 
++!     GNU General Public License for more details.
++!
++!     You should have received a copy of the GNU General Public License
++!     along with this program; if not, write to the Free Software
++!     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++!
++      subroutine gen3dexplicit(ipompc,nodempc,coefmpc,nmpc,nmpc_,
++     &     mpcfree,ikmpc,ilmpc,labmpc,nk,nk_,co,vold,veold,mi,node,
++     &     knod,nc)
++!
++!     explicit dynamics: node "node" of a shell, membrane, beam or
++!     truss element is connected to the nc corner nodes n_k of the
++!     expanded section by (nc=2: nodes 1 and 3 in knod; nc=4: nodes
++!     1 to 4)
++!
++!        u(n_1)+..+u(n_nc)=nc*u(node)                              (1)
++!
++!     Eliminating u(n_1) yields off-diagonal terms in the mass matrix,
++!     which are dropped in explicit calculations: the mass would be
++!     wrong. Therefore, the displacements of the section are replaced
++!     by their mean value and nc-1 differences d_j (one new node for
++!     each j):
++!
++!        u(n_k)=u(node)+sum_j s(j,k)*d_j,   s(j,k)=+1 or -1        (2)
++!
++!     The rows of s are orthogonal to each other and to (1,..,1). If
++!     all nodes n_k have the mass m, the kinetic energy is
++!     nc*m/2*(v(node)**2+sum_j v(d_j)**2): the mass matrix is
++!     diagonal. (2) is equivalent to (1); it suffices to generate (2)
++!     for k=2,..,nc: (1) and (2) then yield (2) for k=1.
++!
++      implicit none
++!
++      character*20 labmpc(*)
++!
++      integer ipompc(*),nodempc(3,*),nmpc,nmpc_,mpcfree,ikmpc(*),
++     &     ilmpc(*),nk,nk_,mi(*),node,knod(*),nc,idir,idof,id,j,k,l,
++     &     n(4),is(3,4),nsum,index,new
++!
++      real*8 coefmpc(*),co(3,*),vold(0:mi(2),*),veold(0:mi(2),*),
++     &     coefnode
++!
++      data is /1,1,1,-1,1,-1,-1,-1,1,1,-1,-1/
++!
++      do k=1,nc
++        n(k)=knod(k)
++      enddo
++      if(nc.eq.2) n(2)=knod(3)
++!
++      new=0
++      loop: do idir=1,3
++!
++!       looking for equation (1)
++!
++        idof=8*(n(1)-1)+idir
++        call nident(ikmpc,idof,nmpc,id)
++        if(id.eq.0) cycle
++        if(ikmpc(id).ne.idof) cycle
++        if(labmpc(ilmpc(id)).ne.'                    ') cycle
++        nsum=0
++        coefnode=0.d0
++        index=ipompc(ilmpc(id))
++        do
++          if(index.eq.0) exit
++          if(nodempc(2,index).ne.idir) cycle loop
++          if(nodempc(1,index).eq.node) then
++            coefnode=coefmpc(index)
++          else
++            do k=1,nc
++              if(nodempc(1,index).eq.n(k)) exit
++            enddo
++            if(k.gt.nc) cycle loop
++            if(dabs(coefmpc(index)-1.d0).gt.1.d-10) cycle loop
++            nsum=nsum+1
++          endif
++          index=nodempc(3,index)
++        enddo
++        if(nsum.ne.nc) cycle
++!
++!       no other node of the section may be dependent
++!
++        do k=2,nc
++          idof=8*(n(k)-1)+idir
++          call nident(ikmpc,idof,nmpc,id)
++          if(id.gt.0) then
++            if(ikmpc(id).eq.idof) cycle loop
++          endif
++        enddo
++!
++!       nodes for the differences d_j
++!
++        if(new.eq.0) then
++          new=nk+1
++          nk=nk+nc-1
++          if(nk.gt.nk_) then
++            write(*,*) '*ERROR in gen3dexplicit: increase nk_'
++            call exit(201)
++          endif
++          do j=0,nc-2
++            do l=1,3
++              co(l,new+j)=co(l,node)
++              vold(l,new+j)=0.d0
++              veold(l,new+j)=0.d0
++            enddo
++          enddo
++        endif
++!
++!       actual values of d_j (nonzero if the explicit step is not the
++!       first step)
++!
++        do j=1,nc-1
++          do k=1,nc
++            vold(idir,new+j-1)=vold(idir,new+j-1)+
++     &           is(j,k)*vold(idir,n(k))/nc
++            veold(idir,new+j-1)=veold(idir,new+j-1)+
++     &           is(j,k)*veold(idir,n(k))/nc
++          enddo
++        enddo
++!
++!       equation (2)
++!
++        do k=2,nc
++          idof=8*(n(k)-1)+idir
++          call nident(ikmpc,idof,nmpc,id)
++          nmpc=nmpc+1
++          if(nmpc.gt.nmpc_) then
++            write(*,*) '*ERROR in gen3dexplicit: increase nmpc_'
++            call exit(201)
++          endif
++          labmpc(nmpc)='                    '
++          ipompc(nmpc)=mpcfree
++          do l=nmpc,id+2,-1
++            ikmpc(l)=ikmpc(l-1)
++            ilmpc(l)=ilmpc(l-1)
++          enddo
++          ikmpc(id+1)=idof
++          ilmpc(id+1)=nmpc
++!
++!         terms: n_k, node, d_1,..,d_(nc-1)
++!
++          do j=-1,nc-1
++            index=mpcfree
++            if(j.eq.-1) then
++              nodempc(1,index)=n(k)
++              coefmpc(index)=1.d0
++            elseif(j.eq.0) then
++              nodempc(1,index)=node
++              coefmpc(index)=coefnode/nc
++            else
++              nodempc(1,index)=new+j-1
++              coefmpc(index)=-is(j,k)
++            endif
++            nodempc(2,index)=idir
++            mpcfree=nodempc(3,index)
++            if(mpcfree.eq.0) then
++              write(*,*) '*ERROR in gen3dexplicit: increase memmpc_'
++              call exit(201)
++            endif
++          enddo
++          nodempc(3,index)=0
++        enddo
++      enddo loop
++!
++      return
++      end
+diff --git a/src/gen3dnor.f b/src/gen3dnor.f
+index e406602..96330ca 100644
+--- a/src/gen3dnor.f
++++ b/src/gen3dnor.f
+@@ -22,7 +22,7 @@
+      &  tper,tmin,tmax,ctrl,ipompc,nodempc,coefmpc,nmpc,nmpc_,mpcfree,
+      &  ikmpc,ilmpc,labmpc,ikboun,ilboun,nboun,nboun_,nodeboun,ndirboun,
+      &  xboun,iamboun,typeboun,nam,ntrans,inotr,trab,ikfree,ixfree,
+-     &  nmethod,ithermal,istep,mi,icomposite,ielmat,vold,iflagpl)
++     &  nmethod,ithermal,istep,mi,icomposite,ielmat,vold,iflagpl,iexpl)
+ !     
+ !     calculates normals on 1-D and 2-D elements
+ !     
+@@ -53,7 +53,7 @@
+      &     jl(999),ial(999),ifi(999),idepnodes(800),indexx,k,l,ifix,
+      &     jact,ixfree,ikfree,node,nelshell,irefnode,idof,id,mpcfreeold,
+      &     irotnode,imax,iamplitude,nmethod,ithermal(*),iexpnode,idim,
+-     &     iflagpl,nodempc(3,*),nboun,inotr(2,*),idmpc,nemin,jmax,
++     &     iflagpl,iexpl,nodempc(3,*),nboun,inotr(2,*),idmpc,nemin,jmax,
+      &     nline
+ !     
+       real*8 co(3,*),thicke(mi(3),*),offset(2,*),xnor(*),tinc,tper,tmin,
+@@ -856,7 +856,7 @@ c              beam=.false.
+      &             ithermal,i,nodeboun,ndirboun,ikboun,ilboun,
+      &             nboun,nboun_,typeboun,xboun,xta,jact,co,
+      &             knor,ntrans,inotr,trab,vold,mi,nmethod,nk_,
+-     &             nam,iperturb,ikfree,iamboun,iflagpl)
++     &             nam,iperturb,ikfree,iamboun,iflagpl,iexpl)
+             endif
+             ikfree=ikfree+8
+           enddo
+diff --git a/src/gen3dtruss.f b/src/gen3dtruss.f
+index 4f81ba0..983cbf6 100644
+--- a/src/gen3dtruss.f
++++ b/src/gen3dtruss.f
+@@ -20,7 +20,7 @@
+      &  mpcfree,ikmpc,ilmpc,labmpc,nk,ithermal,i,nodeboun,ndirboun,
+      &  ikboun,ilboun,nboun,nboun_,typeboun,xboun,xta,jact,co,
+      &  knor,ntrans,inotr,trab,vold,mi,nmethod,nk_,nam,iperturb,
+-     &  indexk,iamboun,iflagpl)
++     &  indexk,iamboun,iflagpl,iexpl)
+ !
+ !     - connects the expanded nodes of a truss element to the 
+ !       original node
+@@ -38,7 +38,7 @@
+      &  ithermal(*),jstart,jend,nodeboun(*),ndirboun(*),ikboun(*),
+      &  ilboun(*),nboun,nboun_,jact,knor(*),ntrans,inotr(2,*),
+      &  nnodes,nodeact,nmethod,nk_,k,iperturb(*),nam,indexk,
+-     &  iamplitude,idirref,iamboun(*),iflagpl,ialeatoric
++     &  iamplitude,idirref,iamboun(*),iflagpl,ialeatoric,iexpl
+ !
+       real*8 coefmpc(*),xboun(*),xta(3,100),co(3,*),trab(7,*),
+      &     vold(0:mi(2)),val
+@@ -122,6 +122,14 @@
+          endif
+       enddo
+ !
++!     explicit dynamics: the rotation about the truss axis does not
++!     have to be restrained: no system of equations is solved and no
++!     force acts in this direction. The mean rotation MPC (nonlinear)
++!     would depend on the hinge MPC's above, which is not allowed in
++!     explicit calculations
++!
++      if(iexpl.gt.1) return
++!
+ !     mean rotation MPC to restrain rotation about the beam
+ !     axis
+ !
+diff --git a/src/nonlingeo.c b/src/nonlingeo.c
+index 953888b..88165d9 100644
+--- a/src/nonlingeo.c
++++ b/src/nonlingeo.c
+@@ -386,11 +386,12 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+     }
+   }
+ 
++  /* linear and nonlinear MPC's which depend on each other: allowed in an
++     explicit dynamic calculation only if the elimination of the dependent
++     degrees of freedom leaves the mass matrix diagonal */
++
+   if((icascade==2)&&(*iexpl>1)){
+-    printf
+-      (" *ERROR in nonlingeo: linear and nonlinear MPC's depend on each other\n");
+-    printf("        This is not allowed in a explicit dynamic calculation\n");
+-    FORTRAN(stop,());
++    checkexplmpc(ipompc,nodempc,coefmpc,labmpc,nmpc,ikmpc,ilmpc,nk);
+   }
+       
+   /* determining the global values to be used as boundary conditions
+@@ -971,6 +972,16 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+ 		 typeboun,&cv,&cvini,&iit,network,itiefac,&ne0,&nkon0,
+ 		 nintpoint,islavsurf,pmastsurf,tieset,ntie,&num_cpus,
+ 		 ielmat,matname);
++
++      /* explicit dynamics: remastruct does not change the size of the mass
++	 matrix; however, this is the first time that nonlinear MPC's are
++	 decascaded, i.e. the number of degrees of freedom may have changed
++	 since the allocation of adb and aub */
++
++      if((*nmethod==4)&&(*iexpl>1)){
++	RENEW(adb,double,neq[1]);DMEMSET(adb,0,neq[1],0.);
++	RENEW(aub,double,nzs[1]);DMEMSET(aub,0,nzs[1],0.);
++      }
+     }
+ 
+     /* invert nactdof */
+diff --git a/src/rigidbodys.f b/src/rigidbodys.f
+index 2505971..b419286 100644
+--- a/src/rigidbodys.f
++++ b/src/rigidbodys.f
+@@ -276,19 +276,7 @@ c     enddo
+           endif
+           if(ipkon(ielement).lt.0) cycle
+           indexe=ipkon(ielement)
+-          if(lakon(ielement)(4:4).eq.'2') then
+-            nope=20
+-          elseif(lakon(ielement)(4:4).eq.'8') then
+-            nope=8
+-          elseif(lakon(ielement)(4:5).eq.'10') then
+-            nope=10
+-          elseif(lakon(ielement)(4:4).eq.'4') then
+-            nope=4
+-          elseif(lakon(ielement)(4:5).eq.'15') then
+-            nope=15
+-          else
+-            nope=6
+-          endif
++          call rigidnope(lakon(ielement),nope)
+           do k=indexe+1,indexe+nope
+             node=kon(k)
+             if((node.eq.irefnode).or.(node.eq.irotnode)) cycle
+@@ -346,19 +334,7 @@ c     enddo
+           if(ielement.gt.0) then
+             if(ipkon(ielement).lt.0) cycle
+             indexe=ipkon(ielement)
+-            if(lakon(ielement)(4:4).eq.'2') then
+-              nope=20
+-            elseif(lakon(ielement)(4:4).eq.'8') then
+-              nope=8
+-            elseif(lakon(ielement)(4:5).eq.'10') then
+-              nope=10
+-            elseif(lakon(ielement)(4:4).eq.'4') then
+-              nope=4
+-            elseif(lakon(ielement)(4:5).eq.'15') then
+-              nope=15
+-            else
+-              nope=6
+-            endif
++            call rigidnope(lakon(ielement),nope)
+             do k=indexe+1,indexe+nope
+               node=kon(k)
+               if((node.eq.irefnode).or.(node.eq.irotnode)) cycle
+@@ -374,19 +350,7 @@ c     enddo
+               if(ielement.ge.ialset(i-1)) exit
+               if(ipkon(ielement).lt.0) cycle
+               indexe=ipkon(ielement)
+-              if(lakon(ielement)(4:4).eq.'2') then
+-                nope=20
+-              elseif(lakon(ielement)(4:4).eq.'8') then
+-                nope=8
+-              elseif(lakon(ielement)(4:5).eq.'10') then
+-                nope=10
+-              elseif(lakon(ielement)(4:4).eq.'4') then
+-                nope=4
+-              elseif(lakon(ielement)(4:5).eq.'15') then
+-                nope=15
+-              else
+-                nope=6
+-              endif
++              call rigidnope(lakon(ielement),nope)
+               do k=indexe+1,indexe+nope
+                 node=kon(k)
+                 if((node.eq.irefnode).or.(node.eq.irotnode)) cycle
+diff --git a/src/rigidnope.f b/src/rigidnope.f
+new file mode 100644
+index 0000000..02c3365
+--- /dev/null
++++ b/src/rigidnope.f
+@@ -0,0 +1,63 @@
++!
++!     CalculiX - A 3-dimensional finite element program
++!              Copyright (C) 1998-2026 Guido Dhondt
++!
++!     This program is free software; you can redistribute it and/or
++!     modify it under the terms of the GNU General Public License as
++!     published by the Free Software Foundation(version 2);
++!     
++!
++!     This program is distributed in the hope that it will be useful,
++!     but WITHOUT ANY WARRANTY; without even the implied warranty of 
++!     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the 
++!     GNU General Public License for more details.
++!
++!     You should have received a copy of the GNU General Public License
++!     along with this program; if not, write to the Free Software
++!     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++!
++      subroutine rigidnope(lakonl,nope)
++!
++!     *RIGID BODY, ELSET=: number of nodes of an element as defined in
++!     the input deck (i.e. shells, beams.. are not expanded yet). Solid,
++!     shell, beam, plane, membrane and truss elements only: for any
++!     other type nope=6, as before in rigidbodys.f
++!
++      implicit none
++!
++      character*8 lakonl
++      integer nope
++!
++      if((lakonl(1:1).eq.'S').and.(lakonl(2:2).ge.'3').and.
++     &     (lakonl(2:2).le.'8')) then
++!
++!       shells: S3, S4, S4R, S6, S8, S8R
++!
++        read(lakonl(2:2),'(i1)') nope
++      elseif(lakonl(1:3).eq.'B31') then
++        nope=2
++      elseif(lakonl(1:3).eq.'B32') then
++        nope=3
++      elseif((lakonl(1:2).eq.'CP').or.(lakonl(1:2).eq.'CA').or.
++     &       (lakonl(1:3).eq.'M3D').or.(lakonl(1:3).eq.'T3D')) then
++!
++!       plane stress, plane strain, axisymmetric, membrane and truss
++!       elements
++!
++        read(lakonl(4:4),'(i1)') nope
++      elseif(lakonl(4:4).eq.'2') then
++        nope=20
++      elseif(lakonl(4:4).eq.'8') then
++        nope=8
++      elseif(lakonl(4:5).eq.'10') then
++        nope=10
++      elseif(lakonl(4:4).eq.'4') then
++        nope=4
++      elseif(lakonl(4:5).eq.'15') then
++        nope=15
++      else
++        nope=6
++      endif
++!
++      return
++      end

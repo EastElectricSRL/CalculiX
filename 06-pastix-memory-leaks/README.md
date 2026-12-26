@@ -8,6 +8,12 @@ I found no issue for them.
 
 **Change.** One `SFREE` in each place. Results do not change.
 
+**How the code works.** Both fields are local copies, allocated with `NNEW` in the same routine. The `SFREE` at the end of the routine is not reached, because these branches return earlier.
+
+In `pastix_main_generic` the new line comes after the recursive call. That call has its own `b_backup`, so nothing is freed twice. The branch for `rc == -2` needs no change: it does not return and reaches the `SFREE` at the end.
+
+In `pastix_solve_generic` one `SFREE(b)` before the inner `if` serves both `return -1` and `return -2`. `b` is not used after it; the caller has its own copy, `b_backup`.
+
 This is for PaStiX4CalculiX. For PaStiX 6.4.0 see [pull request 352](https://github.com/Dhondtguido/CalculiX/pull/352).
 
 **Check.** I have no small deck of my own. Run `axiplane`, `leifer2` or `load1` from the `test` folder with `CCX_LOG_ALLOC=1` and compare the allocated and freed addresses. A ccx with SPOOLES cannot show it.

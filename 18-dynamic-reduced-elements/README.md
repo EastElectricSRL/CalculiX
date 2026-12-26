@@ -1,0 +1,15 @@
+# *DYNAMIC with reduced elements
+
+[Issue 358](https://github.com/Dhondtguido/CalculiX/issues/358)
+
+**Needs.** No other patch.
+
+**Symptom.** Wrong start of a `*DYNAMIC` step, or random values, with S4R, CPS4R, CPE4R, CAX4R, M3D4R and B31R.
+
+**Cause.** `src/allocation.f` reserves one integration point, but the mass matrix uses 8. Published by sandervdbroek.
+
+**Change.** `allocation.f` only.
+
+**How the code works.** `ipdyn` in `allocation.f` is the number of integration points needed in dynamic steps. For `*DYNAMIC` the routine copies it to `mi(1)`, the second dimension of `xstiff` and other fields. `gen3delem.f` expands all these elements into C3D8R. For the initial accelerations `nonlingeo.c` computes the mass matrix with `intscheme=1`, and `e_c3d.f` then uses 8 points for C3D8R. The entry for C3D8R in the same `if` block has 8 already. `mi(1)=max(mi(1),1)` stays as it is, because the elements themselves have one point.
+
+**Check.** I have no small deck with a stable wrong value, because the code reads outside a field.

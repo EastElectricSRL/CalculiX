@@ -1,0 +1,41 @@
+**
+**   Structure: one C3D8 element with two equations.
+**   Test objective: after substitution of the second equation into the
+**                   first one the coefficient of node 2 vanishes. The
+**                   smallest coefficient is 1.e-6: endless loop in
+**                   cascade.c.
+**
+** Check: U1(2)-U1(3)+1.e-6*U1(6)=0 and U1(3)-U1(2)+U1(7)=0, therefore
+** U1(7)=-1.e-6*U1(6).
+*NODE, NSET=NALL
+1, 0, 0, 0
+2, 1, 0, 0
+3, 1, 1, 0
+4, 0, 1, 0
+5, 0, 0, 1
+6, 1, 0, 1
+7, 1, 1, 1
+8, 0, 1, 1
+*ELEMENT, TYPE=C3D8, ELSET=E
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*MATERIAL, NAME=M
+*ELASTIC
+210000, 0.
+*SOLID SECTION, ELSET=E, MATERIAL=M
+*EQUATION
+3
+2, 1, 1., 3, 1, -1., 6, 1, 1.E-6
+3
+3, 1, 1., 2, 1, -1., 7, 1, 1.
+*BOUNDARY
+1, 1, 3
+4, 1, 3
+5, 1, 3
+8, 1, 3
+*STEP
+*STATIC
+*CLOAD
+6, 1, 100.
+*NODE PRINT, NSET=NALL
+U
+*END STEP

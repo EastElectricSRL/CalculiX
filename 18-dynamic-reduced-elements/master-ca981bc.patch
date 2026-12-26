@@ -1,0 +1,37 @@
+From: east_electric <opensource@eastelectric.ro>
+Subject: [PATCH] Memory for the mass matrix of reduced elements (#358)
+
+For *DYNAMIC allocation.f reserved the material data of one integration
+point for S4R, CPS4R, CPE4R, CAX4R, M3D4R and B31R, but the mass matrix
+for the initial accelerations is integrated with 8 points: reading out of
+bounds. Published by sandervdbroek (#358). The patch does not depend on
+other patches.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+diff --git a/src/allocation.f b/src/allocation.f
+index da8b257..1a63caf 100644
+--- a/src/allocation.f
++++ b/src/allocation.f
+@@ -1007,8 +1007,9 @@ c     Bernhardi end
+      &             (label.eq.'CAX4R   ').or.
+      &             (label.eq.'M3D4R   ').or.
+      &             (label.eq.'S4R     ')) then
++!     expanded into C3D8R: 8 points for the mass matrix
+               mi(1)=max(mi(1),1)
+-              ipdyn=max(ipdyn,1)
++              ipdyn=max(ipdyn,8)
+               nope=4
+               nopeexp=12
+             elseif((label.eq.'CPE4    ').or.
+@@ -1063,8 +1064,9 @@ c     Bernhardi end
+ !     modified into C3D8I (11 nodes)
+               nopeexp=13
+             elseif(label.eq.'B31R    ') then
++!     expanded into C3D8R: 8 points for the mass matrix
+               mi(1)=max(mi(1),1)
+-              ipdyn=max(ipdyn,1)
++              ipdyn=max(ipdyn,8)
+               nope=2
+               nopeexp=10
+             elseif((label.eq.'B32     ').or.
