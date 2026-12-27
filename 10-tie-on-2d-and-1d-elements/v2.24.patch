@@ -10,7 +10,7 @@ expanded nodes follow it:
   u_slave = sum N_j u_master,j .
 
 Causes published by Guido Dhondt (forum topic 1660) and by sandervdbroek
-(#174). checkeigdof.c stops a modal calculation if a force is applied for the
+(#174), who also proposed to tie the underlying 2-D nodes. checkeigdof.c stops a modal calculation if a force is applied for the
 first time after the *FREQUENCY step in a degree of freedom which the
 eigenmodes do not contain (result without that force up to now).
 

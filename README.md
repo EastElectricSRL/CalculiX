@@ -6,7 +6,7 @@ Every patch here was compiled and run on both versions, on Linux (01 to 08 and 2
 
 ## Credits
 
-Most of these problems were found by other people, and for many of them the fix was also proposed by others first: above all by sandervdbroek in the CalculiX issue tracker, and by gebab88, JayMirzaei, Durbul, victorkemp, FEA-eng, Disla and Guido Dhondt. Each page says who found the cause and who proposed the fix. Where a fix was already published, my part is at most the code, the additions named on the page, the tests and the patch file. If I missed someone, please tell me and I will correct the page.
+Most of these problems were found by other people, and for many of them the fix was also proposed by others first: above all by sandervdbroek in the CalculiX issue tracker, and by gebab88, JayMirzaei, Durbul, victorkemp, FEA-eng, Disla, Guido Dhondt and the others named on the pages. Each page says who found the cause and who proposed the fix. Where a fix was already published, my part is at most the code, the additions named on the page, the tests and the patch file. If I missed someone, please tell me and I will correct the page.
 
 ## Apply
 

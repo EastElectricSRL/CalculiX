@@ -23,6 +23,9 @@ not exactly 0.
 The argument list is unchanged (iter and temp are no longer used).
 dlz.f is still needed by forcesolve.f.
 
+The idea to rewrite the problem so that no Newton iterations are needed
+is from Durbul (CalculiX forum, topic 4424).
+
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
  src/coriolissolve.f | 293 +++++++++++++++++++++-----------------------

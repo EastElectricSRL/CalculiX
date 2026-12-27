@@ -1,6 +1,6 @@
 # Two memory leaks in src/pastix.c
 
-Both leaks were found and first fixed by gebab88 for the PaStiX 6.4.0 interface: [pull request 352](https://github.com/Dhondtguido/CalculiX/pull/352), commits f0ee4ae and db1ed71. This patch puts the same two lines into `src/pastix.c`, the interface for PaStiX4CalculiX. His commit db1ed71 already says that `src/pastix.c` has the same path.
+Both leaks were found and first fixed by gebab88 for the PaStiX 6.4.0 interface: [pull request 352](https://github.com/Dhondtguido/CalculiX/pull/352), commits f0ee4ae and db1ed71. This patch puts the same two lines into `src/pastix.c`, the interface for PaStiX4CalculiX. His commit db1ed71 already says that `src/pastix.c` has the same code path.
 
 **Symptom.** Memory use grows each time PaStiX falls back to double precision, or returns a solution with NaN.
 

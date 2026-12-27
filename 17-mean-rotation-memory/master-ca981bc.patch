@@ -10,6 +10,9 @@ Subject: [PATCH] Working fields of nonlinmpc.f; mean rotations in *MODAL DYNAMIC
    also contains a knot or a rigid body, nonlinmpc.f is called for the
    latter only: the label of the mean rotation MPC's is blank in labmpcupd.
 
+The crash in *MODAL DYNAMIC was found and explained by sandervdbroek (#299).
+The allocation in dyna.c is his proposal, with code, in that issue.
+
 The patch does not depend on other patches.
 Tests: mpcfields, knotmodal (crash in version 2.24).
 

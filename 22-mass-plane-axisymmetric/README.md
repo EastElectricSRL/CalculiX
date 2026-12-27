@@ -8,7 +8,7 @@
 
 **Cause.** `src/e_c3d.f` integrates half the thickness and does not double the mass. Published by sandervdbroek.
 
-**Change.** The mass is doubled, like the stiffness. sandervdbroek found the cause and proposed this change in issue 306, untested at that time. My part is the exact condition (`mass.eq.1`) and the tests.
+**Change.** The mass is doubled, like the stiffness. sandervdbroek proposed this change in issue 306, as a possible fix that he had not built or tested. My part is the exact condition (`mass.eq.1`) and the tests.
 
 **How the code works.** `nonlingeo.c` computes the mass matrix once, before the first increment, with `mass=1`. In an implicit step it sets `intscheme=1` for this call. The block in `e_c3d.f` which adds the mirrored half (`iperm`) was only executed for `intscheme=0`. `intscheme=1` gives more integration points to C3D8R, C3D20R and C3D4, but these plane and axisymmetric elements have 4 points over half the thickness in both cases. So the block is needed in both cases. I extended the condition and did not copy the block. In this call it therefore also completes the stiffness matrix and the load vector of the element.
 

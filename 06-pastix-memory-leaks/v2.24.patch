@@ -14,7 +14,8 @@ Free it before the return. b_backup is a local of the call and the
 inner call has its own copy, so nothing is freed twice.
 
 src/pastix.c is the binding for PaStiX4CalculiX. The same line for the
-PaStiX 6.4.0 binding is in pull request #352 (commit f0ee4ae).
+PaStiX 6.4.0 binding is in pull request #352 by gebab88 (commit
+f0ee4ae), who found this leak and fixed it there first.
 
 Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 ---
@@ -49,7 +50,8 @@ is lost each time.
 Free it in that branch. Nothing else changes.
 
 src/pastix.c is the binding for PaStiX4CalculiX. The same line for the
-PaStiX 6.4.0 binding is in pull request #352 (commit db1ed71).
+PaStiX 6.4.0 binding is in pull request #352 by gebab88 (commit
+db1ed71), who found this leak and fixed it there first.
 
 Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 ---
