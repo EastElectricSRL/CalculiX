@@ -1,0 +1,46 @@
+From: east_electric <opensource@eastelectric.ro>
+Subject: [PATCH] *DYNAMIC after another step: matrix structure with *KINEMATIC or MEANROT
+
+Correction of patch 12-mpc-between-steps, only for those who applied it before
+28 December 2026; the present patch 12 contains it. Since that patch the MPC's are
+decascaded in every step if there are nonlinear ones. For *KINEMATIC, MEANROT
+and user MPC's cascade.c then sets icascade=1 and CalculiX.c leaves the matrix
+structure to remastruct. In a dynamic step nonlinmpc.f resets icascade to zero
+before remastruct is reached: there are no equations. An explicit step ended
+with all nodes at rest and no message, an implicit one crashed (PaStiX reads
+outside irow).
+
+The structure is now determined in CalculiX.c. With icascade=1 no MPC depends
+on another one, so this is always possible. If nonlinmpc.f changes a dependent
+term it sets icascade=1 again and remastruct is called.
+
+The same error exists without patch 12 if the first step is dynamic. This was
+found by sandervdbroek (issue 233, cause for implicit and explicit steps). His
+pull request 258 corrects implicit steps in nonlingeo.c. Both changes can be
+used together. The one here also covers explicit steps. It needs no other patch.
+
+For v2.24 (57a4e71) and master (ca981bc); the file is the same in both.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+
+diff --git a/src/CalculiX.c b/src/CalculiX.c
+index 287075f..9029728 100644
+--- a/src/CalculiX.c
++++ b/src/CalculiX.c
+@@ -1282,6 +1282,15 @@ int main(int argc,char *argv[])
+ 	      ilmpc,ikboun,ilboun,&mpcend,
+ 	      labmpc,&nk,&memmpc_,&icascade,&maxlenmpc,
+ 	      &callfrommain,iperturb,ithermal);
++
++      /* icascade=1: the dependent term of a nonlinear MPC may change, but
++	 the MPC's do not depend on each other. A dynamic step first
++	 determines the initial acceleration (nonlingeo.c). There, nonlinmpc
++	 resets icascade to zero and remastruct is not called: the matrix
++	 structure has to be determined here. If a dependent term changes,
++	 nonlinmpc sets icascade to one again */
++
++      if((icascade==1)&&(nmethod==4)&&(ithermal[0]!=2)) icascade=0;
+     }
+ 
+     /* determining the matrix structure: changes if SPC's have changed */

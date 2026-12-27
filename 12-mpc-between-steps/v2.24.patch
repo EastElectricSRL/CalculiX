@@ -53,12 +53,19 @@ Tests:
   First eigenvalue 0.1033633E+08 as without the rotation. Before:
   0.2043867E+08.
 
+Corrected on 28 December 2026: in a *DYNAMIC step after another step, with
+*KINEMATIC, MEANROT or user MPC's, the matrix structure is now determined in
+CalculiX.c (last but one change there). Before, an explicit step ended with
+all nodes at rest and an implicit one crashed. sandervdbroek found the cause
+of this error in the official program (issue 233) and corrected implicit
+steps (pull request 258).
+
 Needs 03-rigid-body-mpc, 09-coupling-on-edges, 10-tie-on-2d-and-1d-elements, 14-rotations-in-several-steps.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
 diff --git a/src/CalculiX.c b/src/CalculiX.c
-index 8fd293a..97d7a2f 100644
+index 7941813..dce1c9a 100644
 --- a/src/CalculiX.c
 +++ b/src/CalculiX.c
 @@ -41,7 +41,7 @@ int main(int argc,char *argv[])
@@ -99,7 +106,7 @@ index 8fd293a..97d7a2f 100644
        NNEW(nodebounold,ITG,nboun_);
        NNEW(ndirbounold,ITG,nboun_);
        NNEW(xbounold,double,nboun_);
-@@ -1188,10 +1196,63 @@ int main(int argc,char *argv[])
+@@ -1196,10 +1204,63 @@ int main(int argc,char *argv[])
      }
      if(ikmpcold!=NULL){SFREE(ikmpcold);ikmpcold=NULL;}
  
@@ -165,7 +172,23 @@ index 8fd293a..97d7a2f 100644
  
        /* decascading the MPC's */
  
-@@ -1676,6 +1737,31 @@ int main(int argc,char *argv[])
+@@ -1211,6 +1272,15 @@ int main(int argc,char *argv[])
+ 	      ilmpc,ikboun,ilboun,&mpcend,
+ 	      labmpc,&nk,&memmpc_,&icascade,&maxlenmpc,
+ 	      &callfrommain,iperturb,ithermal);
++
++      /* icascade=1: the dependent term of a nonlinear MPC may change, but
++	 the MPC's do not depend on each other. A dynamic step first
++	 determines the initial acceleration (nonlingeo.c). There, nonlinmpc
++	 resets icascade to zero and remastruct is not called: the matrix
++	 structure has to be determined here. If a dependent term changes,
++	 nonlinmpc sets icascade to one again */
++
++      if((icascade==1)&&(nmethod==4)&&(ithermal[0]!=2)) icascade=0;
+     }
+ 
+     /* determining the matrix structure: changes if SPC's have changed */
+@@ -1684,6 +1754,31 @@ int main(int argc,char *argv[])
  
      SFREE(nactdof);SFREE(icol);SFREE(jq);SFREE(irow);SFREE(ipobody);
  
