@@ -8,6 +8,9 @@ stayed 0 and the contact had no friction, without a message.
 The default of the manual (first elastic constant of the first material
 divided by 2) is now set in contactpairs.f, with a warning.
 
+Cause found and explained by sandervdbroek (#359), who also proposed to
+apply the default once the contact type is known.
+
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
 

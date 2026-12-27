@@ -1,6 +1,6 @@
 # *TIE between surfaces with common nodes
 
-[Issue 288](https://github.com/Dhondtguido/CalculiX/issues/288), found and explained by sandervdbroek
+[Issue 288](https://github.com/Dhondtguido/CalculiX/issues/288), found and explained by sandervdbroek. He also proposed two of the changes used here: no equation but a warning for a common node, and an error if slave and master are the same surface. My addition is the treatment of ties that depend on each other, for example the same tie given twice with slave and master exchanged.
 
 **Needs.** [10-tie-on-2d-and-1d-elements](../10-tie-on-2d-and-1d-elements/README.md). Apply it first.
 

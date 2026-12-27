@@ -24,4 +24,6 @@
 | `c_rigid.inp`, node 13, U3, t = 0.01 | 12.95971 (sum of the modes) | crash | 12.95971 |
 | `r_two.inp`, second step, node 22, U3, t = 0.001 | same as node 101, -0.0162323 | -0.0249411 | -0.0162323 |
 
+`b_equation.inp` and `c_rigid.inp` are decks by sandervdbroek from issue 299 (`mdk_eq2` and `mdk_rigid`). He also published the values 18.99975 and 12.95971 from the runs that did not crash. `r_two.inp` is mine.
+
 **Limits.** Not tested: a rigid body or coupling whose rotation is free in an NLGEOM step before the modal step. The result may then be wrong without a message; fix these rotations with `*BOUNDARY` or check the result.

@@ -9,6 +9,9 @@ ilboun(id)=nboun used an id which refers to ikmpc, not to ikboun: the
 index of an unrelated SPC was overwritten, and a change of its value in a
 later step went to another SPC.
 
+Both causes were explained by sandervdbroek (#164, and #13 for beams), who
+also proposed to delete the line with ilboun.
+
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
 diff --git a/src/gen3dtruss.f b/src/gen3dtruss.f

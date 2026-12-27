@@ -1,6 +1,6 @@
 # Blanks in the job name or its folder
 
-[Forum topic 4431](https://calculix.discourse.group/t/4431), [issue 54](https://github.com/Dhondtguido/CalculiX/issues/54) (length of the `.cel` file name)
+[Forum topic 4431](https://calculix.discourse.group/t/4431), [issue 54](https://github.com/Dhondtguido/CalculiX/issues/54) by victorkemp (length of the `.cel` file name). A file list by fgr in [forum topic 4222](https://calculix.discourse.group/t/4222), opened by Disla, already showed the split names.
 
 **Symptom.** For `my bar.inp` the results go to `my.dat`, `my.sta` and `my.cvg`. An existing `my.frd` is deleted. The exit code is 0.
 

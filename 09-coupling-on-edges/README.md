@@ -6,9 +6,9 @@
 
 **Symptom.** With a surface on the edge of a shell, plane or axisymmetric element the wrong nodes are coupled. A `*DISTRIBUTING` force can be lost without a message.
 
-**Cause.** `src/couplings.f` picks the nodes as for a solid element. Published by sandervdbroek.
+**Cause.** `src/couplings.f` picks the nodes as for a solid element. Found and explained by sandervdbroek in a comment to issue 207, which was opened by FEA-eng.
 
-**Change.** The edge is found from the element of the user. The force is distributed so that force and moment are in equilibrium.
+**Change.** The basic fix is also his proposal there: take the nodes of the edge from the element of the user, and the weights of `*DISTRIBUTING` from the edge. I wrote the code and added the rest: force and moment are in equilibrium, the thickness direction of shells is used, and cases that cannot work stop with a message.
 
 **How the code works.** `couplings.f` reads the card before the elements are expanded, so it has to work with the nodes and the thickness of the user element.
 

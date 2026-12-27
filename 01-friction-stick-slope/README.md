@@ -4,9 +4,9 @@
 
 **Symptom.** Penalty contact has no friction if the stick slope is left out. There is no message. TIED contact slides.
 
-**Cause.** `src/frictions.f` sets the default only if the contact type is known, but `*FRICTION` is read before `*CONTACT PAIR`.
+**Cause.** `src/frictions.f` sets the default only if the contact type is known, but `*FRICTION` is read before `*CONTACT PAIR`. Found and explained by sandervdbroek in issue 359.
 
-**Change.** `src/contactpairs.f` sets the default of the manual (first elastic constant of the first material, divided by 2) and writes a warning.
+**Change.** The fix is also his proposal in that issue: apply the default once the contact type is known. I wrote the code for it: `src/contactpairs.f` sets the default of the manual (first elastic constant of the first material, divided by 2) for penalty contact and writes a warning.
 
 **How the code works.** The default is set in `contactpairs.f` because `mortar` (the contact type) is -2 until `*CONTACT PAIR` is read. So the test for penalty contact in `frictions.f` fails.
 

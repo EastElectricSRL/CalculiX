@@ -8,7 +8,7 @@
 
 **Cause.** `src/gen3dboun.f` compares a projected axis with one that is not projected. Published by sandervdbroek.
 
-**Change.** One equation about the only direction in the shell plane that does not contain the free axis.
+**Change.** One equation about the only direction in the shell plane that does not contain the free axis. sandervdbroek proposed in [issue 64](https://github.com/Dhondtguido/CalculiX/issues/64#issuecomment-6323376175) to make only one equation if both projected axes coincide. Thank you. The rule here also covers the case in which they do not.
 
 **How the code works.** `gen3dboun.f` counts the held rotations (`nfix`) and finds the free axis (`ifree`). `single` means that one equation is enough; otherwise the loop `do l=1,2` handles two.
 

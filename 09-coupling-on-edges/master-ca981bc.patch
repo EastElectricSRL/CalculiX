@@ -11,6 +11,10 @@ nodes of the user such that
 
 The patch does not depend on other patches.
 
+Cause found and explained by sandervdbroek in a comment to #207 (opened by
+FEA-eng). He also proposed to take the nodes and the weights from the edge
+of the user element.
+
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
 diff --git a/src/Makefile.inc b/src/Makefile.inc

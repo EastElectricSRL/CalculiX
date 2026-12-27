@@ -8,7 +8,7 @@
 
 **Cause.** `src/nonlinmpc.f` writes outside its fields: `nonlingeo.c` does not update their size and `dyna.c` passes null pointers.
 
-**Change.** The size is updated and the fields are allocated. In modal dynamics the mean rotation equations stay linear, as in the modes.
+**Change.** In `dyna.c` the fields are allocated as sandervdbroek proposed, with code, in [issue 299](https://github.com/Dhondtguido/CalculiX/issues/299). Thank you. In modal dynamics the mean rotation equations stay linear, as in the modes; this follows his remark in the [same issue](https://github.com/Dhondtguido/CalculiX/issues/299#issuecomment-6615778227) that the modes cannot follow changed coefficients. New here: the size is also updated in `nonlingeo.c`.
 
 **How the code works.** `nonlinmpc.f` needs `aux(7*n)` and `iaux(2*n)`, n = terms of the longest equation.
 

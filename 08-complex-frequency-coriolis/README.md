@@ -6,7 +6,7 @@
 
 **Cause.** `src/coriolissolve.f` searches the roots one by one from starting values. It can miss roots or accept a value that is no root.
 
-**Change.** One call of LAPACK `dgeev` gives all roots. Only `coriolissolve.f` changes.
+**Change.** The idea is from Durbul ([forum topic 4424, post 2](https://calculix.discourse.group/t/4424/2)): rewrite the quadratic eigenvalue problem so that no Newton iterations are needed. My version does this with one call of LAPACK `dgeev`, which gives all roots. Only `coriolissolve.f` changes.
 
 **How the code works.** With `l=i*w` the quadratic problem becomes a real standard one of order `2*nev`; the header of the routine gives the matrix.
 
@@ -17,7 +17,7 @@
 - The largest component is scaled to 1, as in `dlz.f`.
 - `work` (8*nev values) is allocated here: `temp` of the caller has 4*nev*nev values, which is too few for nev=1.
 
-It replaces the patches I posted in the topic; do not combine them. The CalculiX authors may solve it in another way.
+It replaces the patches I posted first in the topic; do not combine them. Durbul wrote that the CalculiX authors will probably solve it in this way too. If they do, use their version.
 
 **Check.** Lowest values, step 3:
 

@@ -4,9 +4,9 @@
 
 **Symptom.** The step is solved once with the first slope of the spring table. Force and load are not in equilibrium. There is no message.
 
-**Cause.** `src/statics.f` does not start the nonlinear procedure for these springs.
+**Cause.** Nothing starts the nonlinear procedure for these springs, so the step is solved once. Found and explained by sandervdbroek in issue 335.
 
-**Change.** `statics.f` starts it and `steps.f` resets it for the next step. `CalculiX.c` and `CalculiXstep.c` (the main program for calls from other programs) correct the start value of the energy. `checkconvergence.c` no longer accepts a solution that is not finite.
+**Change.** The main idea is his proposal in that issue: raise `iperturb(1)`, so that the step is iterated without nonlinear strains. He suggested `springs.f` and the value 2. I do it in `statics.f` with the value 4, so that `steps.f` can reset it for the next step. My additions: `CalculiX.c` and `CalculiXstep.c` (the main program for calls from other programs) correct the start value of the energy, and `checkconvergence.c` no longer accepts a solution that is not finite.
 
 **How the code works.**
 
@@ -17,6 +17,6 @@
 
 **SPRING1 and SPRING2 also need [pull request 357](https://github.com/Dhondtguido/CalculiX/pull/357)** by JayMirzaei, thank you. An unchanged copy is here: `pull-request-357.patch`, the same for 2.24 and master. I tested both together. Without 357 the tangent of these springs is wrong: the deck below gives u1 = 1.989 in step 1 and stops with an error in step 2.
 
-**Check.** `spring_two_steps.inp`, by hand: u1 = 2, force 50. ccx 2.22, 2.24 and master give 1.25 and 42.5; patched with 357: 2 and 50.
+**Check.** `spring_two_steps.inp`, by hand: u1 = 2, force 50. ccx 2.22, 2.24 and master give 1.25 and 42.5; patched with 357: 2 and 50. The deck follows the pattern of the deck by sandervdbroek in issue 335.
 
 **Limits.** The change in `CalculiXstep.c` has no test. A load above the end of the table now stops with an error; with NLGEOM and a solid next to the spring it can still give a huge value. `*VISCO` and `*COMPLEX FREQUENCY` are not tested.

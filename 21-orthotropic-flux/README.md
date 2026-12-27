@@ -1,6 +1,6 @@
 # Heat flux through a face with orthotropic conductivity
 
-[Issue 70](https://github.com/Dhondtguido/CalculiX/issues/70)
+[Issue 70](https://github.com/Dhondtguido/CalculiX/issues/70) by 3rav; first reported by cmcclellan in [forum topic 1528](https://calculix.discourse.group/t/1528) (2023).
 
 **Needs.** No other patch.
 

@@ -1,6 +1,6 @@
 From: east_electric <opensource@eastelectric.ro>
 Subject: [PATCH] Moments and rotations in beam and shell nodes in more than one step
- (#13, reported by sandervdbroek)
+ (#13)
 
 A prescribed rotation or a moment in a beam or shell node is an equation for
 the mean rotation plus a hidden SPC or force on its angle. *BOUNDARY, OP=NEW
@@ -11,6 +11,10 @@ is inclined to the global axes acts with its component in the shell plane,
 M*s instead of M/s (s = length of the projected axis).
 
 Needs 09-coupling-on-edges and 10-tie-on-2d-and-1d-elements.
+
+Issue #13 was opened by FEA-eng; sandervdbroek explained the cause in a
+comment. He also named the reuse of the equation (#231) and found and
+proposed the correction for inclined shells (#247).
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
@@ -1093,11 +1097,12 @@ index 0000000..5e7911a
 +         9 -1.025655E-16  4.000000E-02 -8.806929E-14
 diff --git a/test/beamopnew.inp b/test/beamopnew.inp
 new file mode 100644
-index 0000000..4fb0a4c
+index 0000000..b0d8648
 --- /dev/null
 +++ b/test/beamopnew.inp
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,55 @@
 +** B32; rotation at node 1: 0.001, 0.002 (changed), 0.003 (OP=NEW), 0.004 (changed); tip U2 = 10 times that
++** nodes and elements of the B32R cantilever by sandervdbroek in a comment to issue #13
 +*NODE, NSET=NALL
 +1, 0, 0., 0.
 +2, 1.25, 0., 0.

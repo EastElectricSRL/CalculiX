@@ -4,6 +4,10 @@ Small corrections for ccx that are not in the official source. Each folder has a
 
 Every patch here was compiled and run on both versions, on Linux (01 to 08 and 27 one by one; 09 to 26 only together, with 03; then all together; all on aarch64). The list says on which version the full test suite was run. The patches are not reviewed by the CalculiX authors. If one of these problems is solved in the official source, use that.
 
+## Credits
+
+Most of these problems were found by other people, and for many of them the fix was also proposed by others first: above all by sandervdbroek in the CalculiX issue tracker, and by gebab88, JayMirzaei, Durbul, victorkemp, FEA-eng, Disla and Guido Dhondt. Each page says who found the cause and who proposed the fix. Where a fix was already published, my part is at most the code, the additions named on the page, the tests and the patch file. If I missed someone, please tell me and I will correct the page.
+
 ## Apply
 
 In the CalculiX source folder (the one with `src` and `test`):
@@ -47,7 +51,7 @@ There is no warranty. Check the results for your own models. The licence is GPL 
 | [08-complex-frequency-coriolis](08-complex-frequency-coriolis/README.md) | `*COMPLEX FREQUENCY, CORIOLIS`: wrong or missing values | [topic 4424](https://calculix.discourse.group/t/4424) | master; 2.24 with all patches |
 | [09-coupling-on-edges](09-coupling-on-edges/README.md) | `*COUPLING` on the edge of shells and plane elements: force lost or wrong nodes | [issue 207](https://github.com/Dhondtguido/CalculiX/issues/207) | 2.24 and master, 03 and 09 to 23 together |
 | [10-tie-on-2d-and-1d-elements](10-tie-on-2d-and-1d-elements/README.md) | `*TIE` on plane, axisymmetric, shell or beam elements: nodes stay free | [174](https://github.com/Dhondtguido/CalculiX/issues/174), [34](https://github.com/Dhondtguido/CalculiX/issues/34), [forum topic 1660](https://calculix.discourse.group/t/1660) | 2.24 and master, 03 and 09 to 23 together |
-| [11-truss-support-values](11-truss-support-values/README.md) | Truss supports: a changed value goes to the wrong node | [issue 13](https://github.com/Dhondtguido/CalculiX/issues/13) (part) | 2.24 and master, 03 and 09 to 23 together |
+| [11-truss-support-values](11-truss-support-values/README.md) | Truss supports: a changed value goes to the wrong node | [164](https://github.com/Dhondtguido/CalculiX/issues/164), [13](https://github.com/Dhondtguido/CalculiX/issues/13) (part) | 2.24 and master, 03 and 09 to 23 together |
 | [12-mpc-between-steps](12-mpc-between-steps/README.md) | Wrong frequencies after NLGEOM, or a stop, with rigid bodies and equations. Needs 03, 09, 10, 14. | [226](https://github.com/Dhondtguido/CalculiX/issues/226), [325](https://github.com/Dhondtguido/CalculiX/issues/325) | 2.24 and master, 03 and 09 to 23 together |
 | [13-mpc-endless-loop](13-mpc-endless-loop/README.md) | ccx never ends, warning repeated until the disk is full | [issue 288](https://github.com/Dhondtguido/CalculiX/issues/288), [issue 231](https://github.com/Dhondtguido/CalculiX/issues/231) (part) | 2.24 and master, 03 and 09 to 23 together |
 | [14-rotations-in-several-steps](14-rotations-in-several-steps/README.md) | Rotation or moment on beams and shells lost after `OP=NEW`. Needs 09, 10; add 17 for new moments in NLGEOM. | [issue 13](https://github.com/Dhondtguido/CalculiX/issues/13) | 2.24 and master, 03 and 09 to 23 together |

@@ -1,12 +1,12 @@
 # Equations and ties on a rigid body
 
-[Issue 387](https://github.com/Dhondtguido/CalculiX/issues/387), [issue 311](https://github.com/Dhondtguido/CalculiX/issues/311), [issue 83](https://github.com/Dhondtguido/CalculiX/issues/83), [issue 339](https://github.com/Dhondtguido/CalculiX/issues/339)
+[Issue 387](https://github.com/Dhondtguido/CalculiX/issues/387) (FEA-eng), [issue 311](https://github.com/Dhondtguido/CalculiX/issues/311) and [issue 339](https://github.com/Dhondtguido/CalculiX/issues/339) (sandervdbroek), [issue 83](https://github.com/Dhondtguido/CalculiX/issues/83) (victorkemp)
 
 **Symptom.** Zero reaction at the reference node in 2D models, a `*TIE` on a rigid body is lost, or an `*EQUATION` is not satisfied after a large rotation. An NLGEOM step stops with "too many cutbacks" if a beam node has a moment or a clamp and one of its displacements is held.
 
-**Cause.** `src/cascade.c` substitutes a nonlinear MPC into a linear one. The result is valid for increments, but was used for total displacements. With face-to-face contact, `src/nonlingeo.c` did not repeat the substitution.
+**Cause.** `src/cascade.c` substitutes a nonlinear MPC into a linear one. The result is valid for increments, but was used for total displacements. Found and explained by sandervdbroek in issue 311. With face-to-face contact, `src/nonlingeo.c` did not repeat the substitution. victorkemp had seen in 2024 that versions after 2.16 decascade only in the first iteration ([forum topic 2236](https://calculix.discourse.group/t/2236)).
 
-**Change.** `cascade.c`, `nonlingeo.c`, `nonlinmpc.f`. The reference file of `test/scheibe` was wrong and is replaced.
+**Change.** The new label in `cascade.c`, similar to `SUBCYCLIC`, is the solution which sandervdbroek suggested in issue 311. I wrote the code and added the changes in `nonlingeo.c` and `nonlinmpc.f`. The reference file of `test/scheibe` was wrong and is replaced.
 
 **How the code works.**
 

@@ -8,7 +8,7 @@
 
 **Cause.** If the dependent coefficient of an equation vanishes and the smallest other one is below 1e-5, `src/cascade.c` checks the same term again and again.
 
-**Change.** The next term is checked.
+**Change.** The next term is checked. sandervdbroek proposed another remedy in issue 288: stop with an error.
 
 **How the code works.** The new lines are the same two as in the `else` branch below: `index1old=index1` and `index1=nodempc[3*index1-1]`. Both are needed. `index1old==0` means "this is the dependent term"; without the first line the next term would be treated as the dependent one, too. The end of the equation is found by the existing test `index1==0`. The new coefficient, 1e-5 times the smallest one, is not changed.
 

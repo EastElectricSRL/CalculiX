@@ -8,7 +8,7 @@
 
 **Cause.** The slave nodes are already used in the equations of the expanded element, so `src/gentiedmpc.f` skips them. Published by Guido Dhondt (topic 1660) and sandervdbroek (174).
 
-**Change.** The node of the user is tied and the expanded nodes follow it.
+**Change.** The node of the user is tied and the expanded nodes follow it. sandervdbroek proposed this idea first, in [issue 174](https://github.com/Dhondtguido/CalculiX/issues/174#issuecomment-6668125874): tie the underlying 2-D nodes, as a node surface does. Thank you. The code here is one way to do it.
 
 **How the code works.** The ties are generated once, after the input of the first step. Later steps can add loads and SPC's in tied nodes. `tiedstep.f` tells which case applies (`itied`: 0 no tie, 1 first step, 2 later step).
 

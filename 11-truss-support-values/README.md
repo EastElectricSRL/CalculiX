@@ -1,14 +1,14 @@
 # Prescribed displacements of truss nodes in a later step
 
-[Issue 13](https://github.com/Dhondtguido/CalculiX/issues/13) (part)
+[Issue 164](https://github.com/Dhondtguido/CalculiX/issues/164#issuecomment-6324407164), [issue 13](https://github.com/Dhondtguido/CalculiX/issues/13) (part)
 
 **Needs.** No other patch.
 
 **Symptom.** A changed support value goes to another node or is lost, without a message.
 
-**Cause.** `src/gen3dtruss.f` overwrites the index of an unrelated boundary condition. Its hidden condition is also removed by `*BOUNDARY, OP=NEW`.
+**Cause.** `src/gen3dtruss.f` overwrites the index of an unrelated boundary condition. sandervdbroek found and explained this in issue 164. The hidden condition of the truss is also removed by `*BOUNDARY, OP=NEW`; he described the same for beams in [issue 13](https://github.com/Dhondtguido/CalculiX/issues/13#issuecomment-6263320299).
 
-**Change.** `gen3dtruss.f` only: the wrong line is removed and the hidden condition gets the type of the other generated ones.
+**Change.** `gen3dtruss.f` only. The wrong line is removed, exactly as sandervdbroek proposed in issue 164. Thank you. In addition, the hidden condition gets the type of the other generated ones.
 
 **How the code works.** `gen3dtruss.f` calls `bounadd.f`, which adds the hidden condition and sorts it into `ikboun` and `ilboun`. Nothing more has to be stored.
 

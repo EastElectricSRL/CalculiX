@@ -1,6 +1,5 @@
 From: east_electric <opensource@eastelectric.ro>
-Subject: [PATCH] Several rotational SPC's in one shell node (issue #64, reported by
- sandervdbroek).
+Subject: [PATCH] Several rotational SPC's in one shell node (issue #64)
 
 If two rotations are prescribed in a shell node, the only direction in the
 shell plane which does not contain the free axis m is e = n x m (n = normal).
@@ -20,6 +19,9 @@ Changes with respect to 14-rotations-in-several-steps:
 - test/rigidshell3.dat.ref: the rotation prescribed for the first time in
   step 2 now starts from the rotation at the end of step 1, not from zero.
   The end of the step is the same (U3=21.4415).
+
+Reported by tcoff27 (#64). sandervdbroek explained the cause in a comment and
+proposed one equation if both projected axes coincide.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---

@@ -1,6 +1,6 @@
 # Two memory leaks in src/pastix.c
 
-I found no issue for them.
+Both leaks were found and first fixed by gebab88 for the PaStiX 6.4.0 interface: [pull request 352](https://github.com/Dhondtguido/CalculiX/pull/352), commits f0ee4ae and db1ed71. This patch puts the same two lines into `src/pastix.c`, the interface for PaStiX4CalculiX. His commit db1ed71 already says that `src/pastix.c` has the same path.
 
 **Symptom.** Memory use grows each time PaStiX falls back to double precision, or returns a solution with NaN.
 
@@ -14,7 +14,7 @@ In `pastix_main_generic` the new line comes after the recursive call. That call 
 
 In `pastix_solve_generic` one `SFREE(b)` before the inner `if` serves both `return -1` and `return -2`. `b` is not used after it; the caller has its own copy, `b_backup`.
 
-This is for PaStiX4CalculiX. For PaStiX 6.4.0 see [pull request 352](https://github.com/Dhondtguido/CalculiX/pull/352).
+This patch is for PaStiX4CalculiX only. For PaStiX 6.4.0 use pull request 352 by gebab88.
 
 **Check.** I have no small deck of my own. Run `axiplane`, `leifer2` or `load1` from the `test` folder with `CCX_LOG_ALLOC=1` and compare the allocated and freed addresses. A ccx with SPOOLES cannot show it.
 

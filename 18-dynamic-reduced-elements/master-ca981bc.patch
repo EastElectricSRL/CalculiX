@@ -4,8 +4,8 @@ Subject: [PATCH] Memory for the mass matrix of reduced elements (#358)
 For *DYNAMIC allocation.f reserved the material data of one integration
 point for S4R, CPS4R, CPE4R, CAX4R, M3D4R and B31R, but the mass matrix
 for the initial accelerations is integrated with 8 points: reading out of
-bounds. Published by sandervdbroek (#358). The patch does not depend on
-other patches.
+bounds. Cause and change published by sandervdbroek (#358). The patch does
+not depend on other patches.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---

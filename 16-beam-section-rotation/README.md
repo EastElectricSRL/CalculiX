@@ -6,9 +6,9 @@
 
 **Symptom.** Wrong bending for a moment or a rotation if the section is not parallel to the global axes, and in NLGEOM with two components. No message.
 
-**Cause.** The mean rotation is taken from the corners one by one. Published by sandervdbroek.
+**Cause.** The mean rotation is taken from the corners one by one. Reported by victorkemp, explained by sandervdbroek.
 
-**Change.** The rotation vector of the whole section is used. In NLGEOM the stiffness of the moment is added.
+**Change.** The rotation vector of the whole section is used. Other ways were proposed before: sandervdbroek, in [issue 124](https://github.com/Dhondtguido/CalculiX/issues/124#issuecomment-6324051025), equations about the axes of the section, linked to the global rotations; victorkemp, in the same issue, knots at these nodes, after his earlier pull requests [39](https://github.com/Dhondtguido/CalculiX/pull/39) and [49](https://github.com/Dhondtguido/CalculiX/pull/49). Thanks to both. In NLGEOM the stiffness of the moment is added.
 
 **How the code works.** The label `MEANROTBSB` marks a beam section. Its tenth character is now used, so the angle node is written to columns 11 to 20 (patch 14: 10 to 20). `usermpc.f` (start) and `umpc_mean_rot.f` (iterations) then call `beamsectionrot.f` and skip the old loop over the corners.
 

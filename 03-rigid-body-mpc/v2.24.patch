@@ -34,6 +34,9 @@ Tests:
   (0,-2); the previous reference file contained a wrong value and is
   replaced.
 
+Cause of #311 found and explained by sandervdbroek, who also suggested a
+label similar to SUBCYCLIC. #387 was reported by FEA-eng.
+
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
  src/cascade.c          |  19 ++++

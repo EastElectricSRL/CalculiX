@@ -31,7 +31,9 @@ nonlinear step are restored. With PERTURBATION nothing changes.
 Models without nonlinear MPC's are treated as before.
 
 Both causes were found and published by sandervdbroek in the issues
-#226 and #325; pull request #252 is another solution for the first one.
+#226 and #325. His pull request #252 is the same solution for the first one;
+it is extended here. The lines in CalculiX.c which store and restore the
+MPC's follow his code.
 
 Only CalculiX.c is changed. CalculiXstep.c (the library version of the main
 program) has neither of the two corrections and behaves as before.

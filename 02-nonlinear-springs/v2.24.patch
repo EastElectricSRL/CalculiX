@@ -12,7 +12,10 @@ with the first slope of the spring table.
 - checkconvergence.c: a solution that is not finite is no longer accepted
   as converged.
 
-SPRING1 and SPRING2 also need pull request #357 by another author.
+SPRING1 and SPRING2 also need pull request #357 by JayMirzaei.
+
+Cause found and explained by sandervdbroek (#335), who also proposed to
+raise iperturb(1), in springs.f.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---

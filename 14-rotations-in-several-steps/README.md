@@ -8,7 +8,7 @@
 
 **Cause.** `OP=NEW` removes a hidden boundary condition but not its equation. The next step then writes the equation twice. The first part was published by sandervdbroek.
 
-**Change.** The equation of the first step is found and used again. A moment on a shell which is inclined to the axes now acts with its part in the shell plane.
+**Change.** The equation of the first step is found and used again. sandervdbroek named this possibility for moments in [issue 231](https://github.com/Dhondtguido/CalculiX/issues/231). A moment on a shell which is inclined to the axes now acts with its part in the shell plane. He found this error too and proposed this correction in [issue 247](https://github.com/Dhondtguido/CalculiX/issues/247). Thank you. His [pull request 259](https://github.com/Dhondtguido/CalculiX/pull/259) corrects the check for drilling moments and changes one of the same lines in `gen3dforc.f`.
 
 **How the code works.**
 

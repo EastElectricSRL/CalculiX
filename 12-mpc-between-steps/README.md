@@ -8,7 +8,7 @@
 
 **Cause.** Equations that depend on each other are combined with the coefficients of another step. Published by sandervdbroek.
 
-**Change.** They are combined again in every step. A step without `PERTURBATION` uses the undeformed position (`src/undeformedmpc.c`, new).
+**Change.** They are combined again in every step. sandervdbroek proposed this first. Thank you. His [pull request 252](https://github.com/Dhondtguido/CalculiX/pull/252) does it for a linear step after an NLGEOM step; the lines in `CalculiX.c` which store the equations and copy them back follow his code. In issues [226](https://github.com/Dhondtguido/CalculiX/issues/226#issuecomment-6615768405) and [325](https://github.com/Dhondtguido/CalculiX/issues/325) he describes the solution for the opposite order. New here: both orders in one patch, restart, and the undeformed position for a step without `PERTURBATION` (`src/undeformedmpc.c`).
 
 **How the code works.** The new lines act only if there are nonlinear equations. They are in `CalculiX.c` and in the new `undeformedmpc.c`.
 
@@ -27,4 +27,4 @@
 | `rigidturned.inp`, first eigenvalue | 1.0336E7 (same model, not turned) | 2.0439E7 | 1.0336E7 |
 | `rigidshell1.inp`, step 2, node 2, U1 and U3 | -4.596977, 8.414710 (by hand) | stops | right |
 
-**Limits.** It changes the same lines as [pull request 252](https://github.com/Dhondtguido/CalculiX/pull/252) by sandervdbroek, thank you; use one of the two. **Do not use it without [14-rotations-in-several-steps](../14-rotations-in-several-steps/README.md):** a model with a released edge then gives huge displacements without a message.
+**Limits.** It contains the idea of [pull request 252](https://github.com/Dhondtguido/CalculiX/pull/252) by sandervdbroek and changes the same lines; use one of the two. **Do not use it without [14-rotations-in-several-steps](../14-rotations-in-several-steps/README.md):** a model with a released edge then gives huge displacements without a message.

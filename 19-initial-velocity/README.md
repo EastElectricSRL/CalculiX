@@ -2,6 +2,8 @@
 
 [Issue 63](https://github.com/Dhondtguido/CalculiX/issues/63), [forum topic 710](https://calculix.discourse.group/t/710)
 
+Reported in forum topic 710 and by FEA-eng in issue 63. JohnM, Calc_em and Disla (topic 710) and jeduffy3 (issue 63) already described the reason: the values do not reach the expanded nodes. Without the patch, a dummy `*SURFACE, TYPE=NODE` on the same nodes is a known workaround for some models (Calc_em, [forum topic 1910](https://calculix.discourse.group/t/1910/5)).
+
 **Needs.** [10-tie-on-2d-and-1d-elements](../10-tie-on-2d-and-1d-elements/README.md), [18-dynamic-reduced-elements](../18-dynamic-reduced-elements/README.md). Apply all in the order of their numbers, this one last.
 
 **Symptom.** `*INITIAL CONDITIONS, TYPE=VELOCITY` or `DISPLACEMENT` is ignored without a message.

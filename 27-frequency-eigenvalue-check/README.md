@@ -2,6 +2,8 @@
 
 [Forum topic 4428](https://calculix.discourse.group/t/4428)
 
+Disla pointed to [topic 1073](https://calculix.discourse.group/t/1073), where similar symptoms were reported before. For `*BUCKLE`, sandervdbroek proposed a check of the results ([pull request 273](https://github.com/Dhondtguido/CalculiX/pull/273)) and victorkemp a search for the shift ([pull request 44](https://github.com/Dhondtguido/CalculiX/pull/44)); this patch does not cover `*BUCKLE`.
+
 **Symptom.** `*FREQUENCY` can skip an eigenvalue, or give a wrong one, without a message. Typical cases: a double frequency of a symmetric part appears once; a negative eigenvalue is missing. Steps which use the modes are then wrong too.
 
 **Cause.** ARPACK works with the fixed shift `sigma=1` (`src/arpack.c`, `src/arpackcs.c`).
