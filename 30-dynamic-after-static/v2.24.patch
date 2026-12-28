@@ -1,0 +1,1227 @@
+Knots in nonlinear dynamics: start values, stretch of the section, actual loading
+
+A beam node with a rotation (*BOUNDARY, DOF 4-6) or moment (*CLOAD, DOF 4-6) in a
+nonlinear *DYNAMIC step, and a joint of beams with different sections or offsets, is a
+knot: u=u_ref+(R.U-I).(x-x_ref), R rotation, U stretch of the section.
+
+1. Start values, if the knot is created after the first step (gen3dboun.f, gen3dforc.f):
+   - F was solved from a singular 3x3 system (a section is plane): "singular system of
+     equations";
+   - the test for "no displacements" looked at the mean only (a rotation was lost);
+   - the rotation came out as asin(sin(phi)/2) for bending; 0/0 without rotation, also
+     for a moment in the first step.
+   Now knotini.f determines the rotation and the stretch by least squares and a polar
+   decomposition in the plane of the section.
+2. Stretch (nonlinmpc.f). U was described by two principal values and their angle. If
+   both are equal, the usual state, the angle is undefined; its mass, determined once at
+   the start of the step, is then zero as well. Results: divergence, or a wrong motion
+   (beams with offset: 4 % of the deflection in small tests). In nonlinear dynamic
+   steps, also the first one, the components u11, u22, u12 are used instead (label
+   KNOT2S). gen3dboun.f converts existing knots, displacements and velocities. The same
+   is done in transient heat transfer and (un)coupled temperature-displacement steps;
+   static steps which follow such a step keep the new form. Static steps before are not changed.
+3. Actual loading. If a rotation or moment of a beam was already present in a static
+   step, ilboun/ilforc point to the angle of the mean rotation MPC, and a new value on
+   *BOUNDARY or *CLOAD is stored there. The knot got the old value of the first step.
+   Now it gets the actual one.
+4. gen3dforc.f: inotr was written although it is not allocated without *TRANSFORM;
+   xn now has a start value (zero).
+5. Amplitude (knotmpc.f). The three SPC's per node of a new knot had no value in iamboun.
+   In a later step CalculiX.c enlarges iamboun by RENEW, so the new entries are undefined.
+   With any *AMPLITUDE in the deck tempload.f takes them as amplitude numbers: random
+   segmentation fault. Now iamboun=0 (no amplitude), for all three callers of knotmpc.f.
+
+Reported in GitHub issue 289 by sandervdbroek: the 0/0 start of a moment (23 October
+2026) and the singular system (3 November 2026), with the proposal to solve least
+squares in the plane of the section. Point 1 builds on that analysis.
+https://github.com/Dhondtguido/CalculiX/issues/289
+
+Point 5 was reported, with this cause and the place of the repair, by sandervdbroek in
+GitHub issue 287 (23 October 2026; a repair in gen3dboun.f was tested there on 29
+November 2026). https://github.com/Dhondtguido/CalculiX/issues/287
+
+For v2.24 (57a4e71), after the patches 03, 09, 10, 12, 14 and 15 of this repository. Provided without any warranty.
+
+diff --git a/src/Makefile.inc b/src/Makefile.inc
+index d289016..e2ba588 100644
+--- a/src/Makefile.inc
++++ b/src/Makefile.inc
+@@ -471,6 +471,7 @@ isortiid.f \
+ isortiii.f \
+ jouleheating.f \
+ keystart.f \
++knotini.f \
+ knotmpc.f \
+ lab_straight_ppkrit.f \
+ labyrinth.f \
+diff --git a/src/gen3dboun.f b/src/gen3dboun.f
+index bcc0118..165e30c 100644
+--- a/src/gen3dboun.f
++++ b/src/gen3dboun.f
+@@ -18,6 +18,7 @@
+ !     
+       subroutine gen3dboun(ikboun,ilboun,nboun,nboun_,nodeboun,ndirboun,
+      &     xboun,iamboun,typeboun,iponoel2d,inoel2d,iponoel2dmax,kon,
++     &     veold,
+      &     ipkon,
+      &     lakon,ne,iponor,xnor,knor,ipompc,nodempc,coefmpc,nmpc,nmpc_,
+      &     mpcfree,ikmpc,ilmpc,labmpc,rig,ntrans,inotr,trab,nam,nk,nk_,
+@@ -35,7 +36,7 @@
+       character*20 labmpc(*),label
+ !     
+       integer ikboun(*),ilboun(*),nboun,nboun_,nodeboun(*),nodeact,
+-     &     ndirboun(*),idim,ier,matz,ncgnodes,lstart,lend,linc,nnodes,
++     &     ndirboun(*),idim,lstart,lend,linc,nnodes,
+      &     iamboun(*),iponoel2d(*),inoel2d(3,*),iponoel2dmax,kon(*),
+      &     ipkon(*),
+      &     iponor(2,*),knor(*),ipompc(*),nodempc(3,*),nmpc,nmpc_,
+@@ -43,22 +44,64 @@
+      &     index,ielem,j,indexe,indexk,idir,iamplitude,irotnode,nk,nk_,
+      &     newnode,idof,id,mpcfreenew,k,nam,nmethod,iperturb(*),
+      &     idepnodes(80),l,iexpnode,indexx,irefnode,imax,isol,
+-     &     nod,impc,istep,nrhs,ipiv(3),info,m,mi(*),itr,idirref,nnode,
++     &     nod,impc,istep,mi(*),itr,idirref,nnode,
+      &     ne2boun(2,*),node1,ne,mpcfree,ndepnodes,
+      &     midfix(3,4),mpcfreeold,ialeatoric,itied,nang,iang(3),
+      &     nodeang,nfix,ifree
+ !     
+       real*8 xboun(*),xnor(*),coefmpc(*),trab(7,*),val,co(3,*),
+-     &     xnoref(3),dmax,d(3,3),e(3,3,3),alpha,q(3),w(3),xn(3),
+-     &     a1(3),a2(3),dd,c1,c2,c3,ww,c(3,3),vold(0:mi(2),*),a(3,3),
+-     &     e1(3),e2(3),t1(3),b(3,3),x(3),y(3),fv1(3),dot,
+-     &     fv2(3),z(3,3),xi1,xi2,xi3,u(3,3),r(3,3),xnode,dot1
++     &     xnoref(3),dmax,d(3,3),e(3,3,3),xn(3),
++     &     veold(0:mi(2),*),
++     &     dd,c1,c2,vold(0:mi(2),*),a(3,3),
++     &     e1(3),e2(3),t1(3),fv1(3),dot,
++     &     fv2(3),xi1,xi2,xi3,xnode,dot1
+ !     
+       data d /1.d0,0.d0,0.d0,0.d0,1.d0,0.d0,0.d0,0.d0,1.d0/
+       data e /0.d0,0.d0,0.d0,0.d0,0.d0,-1.d0,0.d0,1.d0,0.d0,
+      &     0.d0,0.d0,1.d0,0.d0,0.d0,0.d0,-1.d0,0.d0,0.d0,
+      &     0.d0,-1.d0,0.d0,1.d0,0.d0,0.d0,0.d0,0.d0,0.d0/
+       data midfix /5,1,2,6,2,3,7,3,4,8,4,1/
++!     
++!     nonlinear dynamics: plane knots get the components of the stretch
++!     tensor as expansion values (cf. knotini.f) instead of an angle
++!     xi1 and two principal values xi2, xi3 (cf. nonlinmpc.f): the angle
++!     is not defined for equal principal values and then has no mass,
++!     i.e. the motion in the plane of the section is wrong. The stretch
++!     and its rate (zero after a static step) do not change:
++!     
++!     u11=(xi2*cos(xi1))**2+(xi3*sin(xi1))**2
++!     u22=(xi2*sin(xi1))**2+(xi3*cos(xi1))**2
++!     u12=(xi2**2-xi3**2)*sin(xi1)*cos(xi1)
++!     
++      if((nmethod.eq.4).and.(iperturb(1).gt.1)) then
++        iexpnode=0
++        do i=1,nmpc
++          if(labmpc(i)(1:6).ne.'KNOT2 ') cycle
++          labmpc(i)(6:6)='S'
++          index=nodempc(3,nodempc(3,ipompc(i)))
++          nodempc(2,index)=1
++          if(nodempc(1,index).eq.iexpnode) cycle
++          iexpnode=nodempc(1,index)
++          c1=dcos(vold(1,iexpnode))
++          c2=dsin(vold(1,iexpnode))
++          xi2=1.d0+vold(2,iexpnode)
++          xi3=1.d0+vold(3,iexpnode)
++          dd=xi2**2-xi3**2
++          vold(1,iexpnode)=dd*c1*c2
++          vold(2,iexpnode)=(xi2*c1)**2+(xi3*c2)**2-1.d0
++          vold(3,iexpnode)=(xi2*c2)**2+(xi3*c1)**2-1.d0
++!     
++!     rates: xi1 is replaced by dd*(d xi1/dt), xi2 and xi3 by the
++!     rates of their squares
++!     
++          xi1=dd*veold(1,iexpnode)
++          xi2=2.d0*xi2*veold(2,iexpnode)
++          xi3=2.d0*xi3*veold(3,iexpnode)
++          veold(1,iexpnode)=(xi2-xi3)*c1*c2+xi1*(c1*c1-c2*c2)
++          veold(2,iexpnode)=xi2*c1*c1+xi3*c2*c2-2.d0*xi1*c1*c2
++          veold(3,iexpnode)=xi2*c2*c2+xi3*c1*c1+2.d0*xi1*c1*c2
++        enddo
++      endif
+ !     
+       label='                    '
+       fixed=.false.
+@@ -107,6 +150,17 @@
+         idir=ndirboun(i)
+         val=xboun(i)
+         if(nam.gt.0) iamplitude=iamboun(i)
++!     
++!     rotation of a beam: if a mean rotation MPC was created in a
++!     previous step, ilboun points to the SPC on its angle; this SPC
++!     (and not SPC i) contains the actual value
++!     
++        if(idir.gt.3) then
++          idof=8*(node-1)+idir
++          call nident(ikboun,idof,nboun,id)
++          val=xboun(ilboun(id))
++          if(nam.gt.0) iamplitude=iamboun(ilboun(id))
++        endif
+ !     
+         if(rig(node).ne.0) then
+ !     
+@@ -214,246 +268,17 @@
+      &             irotnode,iexpnode,
+      &             labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,nk,nk_,
+      &             nodeboun,ndirboun,ikboun,ilboun,nboun,nboun_,
++     &             iamboun,nam,
+      &             idepnodes,typeboun,co,xboun,istep,k,ndepnodes,
+      &             idim,e1,e2,t1)
+             enddo
+ !     
+-!     determine the location of the center of gravity of
+-!     the section and its displacements
+-!     
+-            do l=1,3
+-              q(l)=0.d0
+-              w(l)=0.d0
+-            enddo
+-            if(ndepnodes.eq.3) then
+-              do k=1,ndepnodes,2
+-                nod=idepnodes(k)
+-                do l=1,3
+-                  q(l)=q(l)+co(l,nod)
+-                  w(l)=w(l)+vold(l,nod)
+-                enddo
+-              enddo
+-              do l=1,3
+-                q(l)=q(l)/2.d0
+-                w(l)=w(l)/2.d0
+-              enddo
+-            else
+-              do k=1,ndepnodes
+-                nod=idepnodes(k)
+-                do l=1,3
+-                  q(l)=q(l)+co(l,nod)
+-                  w(l)=w(l)+vold(l,nod)
+-                enddo
+-              enddo
+-              do l=1,3
+-                q(l)=q(l)/ndepnodes
+-                w(l)=w(l)/ndepnodes
+-              enddo
+-            endif
+-!     
+-!     check whether the displacements are zero
+-!     
+-            dd=dsqrt(w(1)*w(1)+w(2)*w(2)+w(3)*w(3))
+-            if(dd.lt.1.d-20) then
+-              do l=1,3
+-                vold(l,irefnode)=0.d0
+-                vold(l,irotnode)=0.d0
+-                vold(l,iexpnode)=0.d0
+-              enddo
+-            else
+-!     
+-!     determine the first displacements of iexpnode
+-!     
+-              alpha=0.d0
+-              ncgnodes=0
+-              do k=1,ndepnodes
+-                nod=idepnodes(k)
+-                dd=(co(1,nod)-q(1))**2
+-     &               +(co(2,nod)-q(2))**2
+-     &               +(co(3,nod)-q(3))**2
+-                if(dd.lt.1.d-20) then
+-                  ncgnodes=ncgnodes+1
+-                  cycle
+-                endif
+-                alpha=alpha+dsqrt(
+-     &               ((co(1,nod)+vold(1,nod)-q(1)-w(1))**2
+-     &               +(co(2,nod)+vold(2,nod)-q(2)-w(2))**2
+-     &               +(co(3,nod)+vold(3,nod)-q(3)-w(3))**2)/dd)
+-              enddo
+-              if(ndepnodes-ncgnodes.gt.0) then
+-                alpha=alpha/(ndepnodes-ncgnodes)
+-              endif
+-!     
+-!     determine the displacements of irotnodes
+-!     
+-              do l=1,3
+-                xn(l)=0.d0
+-              enddo
+-!     
+-              ncgnodes=0
+-              do k=1,ndepnodes
+-                nod=idepnodes(k)
+-                dd=0.d0
+-                do l=1,3
+-                  a1(l)=co(l,nod)-q(l)
+-                  a2(l)=vold(l,nod)-w(l)
+-                  dd=dd+a1(l)*a1(l)
+-                enddo
+-                dd=dsqrt(dd)
+-                if(dd.lt.1.d-10) then
+-                  ncgnodes=ncgnodes+1
+-                  cycle
+-                endif
+-                do l=1,3
+-                  a1(l)=a1(l)/dd
+-                  a2(l)=a2(l)/dd
+-                enddo
+-                xn(1)=xn(1)+(a1(2)*a2(3)-a1(3)*a2(2))
+-                xn(2)=xn(2)+(a1(3)*a2(1)-a1(1)*a2(3))
+-                xn(3)=xn(3)+(a1(1)*a2(2)-a1(2)*a2(1))
+-              enddo
+-!     
+-              if(ndepnodes-ncgnodes.gt.0) then
+-                do l=1,3
+-                  xn(l)=xn(l)/(ndepnodes-ncgnodes)
+-                enddo
+-              endif
+-!     
+-              dd=0.d0
+-              do l=1,3
+-                dd=dd+xn(l)*xn(l)
+-              enddo
+-              dd=dsqrt(dd)
+-              do l=1,3
+-                xn(l)=dasin(dd/alpha)*xn(l)/dd
+-              enddo
++!     determine the start values of the knot from the actual
++!     displacements of the section
+ !     
+-!     determine the displacements of irefnode
+-!     
+-              ww=dsqrt(xn(1)*xn(1)+xn(2)*xn(2)+xn(3)*xn(3))
+-!     
+-              c1=dcos(ww)
+-              if(ww.gt.1.d-10) then
+-                c2=dsin(ww)/ww
+-              else
+-                c2=1.d0
+-              endif
+-              if(ww.gt.1.d-5) then
+-                c3=(1.d0-c1)/ww**2
+-              else
+-                c3=0.5d0
+-              endif
+-!     
+-!     rotation matrix c
+-!     
+-              do k=1,3
+-                do l=1,3
+-                  r(k,l)=c1*d(k,l)+
+-     &                 c2*(e(k,1,l)*xn(1)+e(k,2,l)*xn(2)+
+-     &                 e(k,3,l)*xn(3))+c3*xn(k)*xn(l)
+-                enddo
+-              enddo
+-!     
+-!     copying the displacements
+-!     
+-              do l=1,3
+-                vold(l,irefnode)=w(l)
+-                vold(l,irotnode)=xn(l)
+-              enddo
+-              vold(1,iexpnode)=alpha-1.d0
+-!     
+-!     correction of the expansion values for beam sections
+-!     
+-              if(idim.eq.2) then
+-!     
+-!     initializing matrices b and c
+-!     
+-                do l=1,3
+-                  do m=1,3
+-                    b(l,m)=0.d0
+-                    c(l,m)=0.d0
+-                  enddo
+-                enddo
+-!     
+-!     the transpose of the deformation gradient:
+-!     c.F^T=b
+-!     
+-                do k=1,ndepnodes
+-                  nod=idepnodes(k)
+-                  do l=1,3
+-                    x(l)=co(l,nod)-q(l)
+-                    y(l)=x(l)+vold(l,nod)-w(l)
+-                  enddo
+-                  do l=1,3
+-                    do m=1,3
+-                      c(l,m)=c(l,m)+x(l)*x(m)
+-                      b(l,m)=b(l,m)+x(l)*y(m)
+-                    enddo
+-                  enddo
+-                enddo
+-!     
+-!     solving the linear equation system
+-!     
+-                m=3
+-                nrhs=3
+-                call dgesv(m,nrhs,c,m,ipiv,b,m,info)
+-                if(info.ne.0) then
+-                  write(*,*) '*ERROR in gen3dforc:'
+-                  write(*,*) '       singular system of equations'
+-                  call exit(201)
+-                endif
+-!     
+-!     now b=F^T
+-!     
+-!     constructing the right stretch tensor
+-!     U=F^T.R
+-!     
+-                do l=1,3
+-                  do m=l,3
+-                    u(l,m)=b(l,1)*r(1,m)+b(l,2)*r(2,m)+
+-     &                   b(l,3)*r(3,m)
+-                  enddo
+-                enddo
+-                u(2,1)=u(1,2)
+-                u(3,1)=u(1,3)
+-                u(3,2)=u(2,3)
+-!     
+-!     determining the eigenvalues and eigenvectors of U
+-!     
+-                m=3
+-                matz=1
+-                ier=0
+-                call eigsymd(m,u,w,matz,z,ier)
+-                if(ier.ne.0) then
+-                  write(*,*) 
+-     &                 '*ERROR in knotmpc while calculating the'
+-                  write(*,*) '       eigenvalues/eigenvectors'
+-                  call exit(201)
+-                endif
+-!     
+-                if((dabs(w(1)-1.d0).lt.dabs(w(2)-1.d0)).and.
+-     &               (dabs(w(1)-1.d0).lt.dabs(w(3)-1.d0))) then
+-                  l=2
+-                  m=3
+-                elseif((dabs(w(2)-1.d0).lt.dabs(w(1)-1.d0)).and.
+-     &                 (dabs(w(2)-1.d0).lt.dabs(w(3)-1.d0))) then
+-                  l=1
+-                  m=3
+-                else
+-                  l=1
+-                  m=2
+-                endif
+-                xi1=datan2
+-     &               ((z(1,l)*e2(1)+z(2,l)*e2(2)+z(3,l)*e2(2)),
+-     &               (z(1,l)*e1(1)+z(2,l)*e1(2)+z(3,l)*e1(2)))
+-                xi2=w(l)-1.d0
+-                xi3=w(m)-1.d0
+-!     
+-                vold(1,iexpnode)=xi1
+-                vold(2,iexpnode)=xi2
+-                vold(3,iexpnode)=xi3
+-              endif
+-            endif
++            call knotini(idepnodes,ndepnodes,idim,irefnode,
++     &           irotnode,iexpnode,e1,t1,co,vold,mi,labmpc,
++     &           ipompc,nodempc,nmpc)
+ !     
+ !     apply the boundary condition
+ !     
+diff --git a/src/gen3delem.f b/src/gen3delem.f
+index dcd5247..7dbd78e 100644
+--- a/src/gen3delem.f
++++ b/src/gen3delem.f
+@@ -441,6 +441,7 @@ c     Bernhardi end
+ !     
+         call gen3dboun(ikboun,ilboun,nboun,nboun_,nodeboun,ndirboun,
+      &       xboun,iamboun,typeboun,iponoel2d,inoel2d,iponoel2dmax,kon,
++     &       veold,
+      &       ipkon,
+      &       lakon,ne,iponor,xnor,knor,ipompc,nodempc,coefmpc,nmpc,
+      &       nmpc_,mpcfree,ikmpc,ilmpc,labmpc,rig,ntrans,inotr,trab,nam,
+diff --git a/src/gen3dforc.f b/src/gen3dforc.f
+index e9d631a..63f0f17 100644
+--- a/src/gen3dforc.f
++++ b/src/gen3dforc.f
+@@ -38,7 +38,7 @@
+       character*20 labmpc(*),label
+ !     
+       integer ikforc(*),ilforc(*),nodeforc(2,*),ndirforc(*),itr,idirref,
+-     &     iamforc(*),idim,ier,matz,nodeact,linc,lend,lstart,nnodes,
++     &     iamforc(*),idim,nodeact,linc,lend,lstart,nnodes,
+      &     nforc,nforc_,ntrans,inotr(2,*),rig(*),ipompc(*),nodempc(3,*),
+      &     nmpc,nmpc_,mpcfree,ikmpc(*),ilmpc(*),iponoel2d(*),
+      &     inoel2d(3,*),
+@@ -47,16 +47,16 @@
+      &     irotnode,nk,nk_,newnode,idof,id,mpcfreenew,k,isector,
+      &     idepnodes(80),l,iexpnode,indexx,irefnode,imax,isol,
+      &     nod,impc,istep,nodeboun(*),ndirboun(*),ikboun(*),ilboun(*),
+-     &     nboun,nboun_,iamboun(*),nmethod,iperturb(*),nrhs,ipiv(3),
++     &     nboun,nboun_,iamboun(*),nmethod,iperturb(*),
+      &     mi(*),idefforc(*),nedge,idirstart,idirend,idirl,ndepnodes,
+-     &     mpcfreeold,info,m,ialeatoric,ncgnodes,itied,ilink,
++     &     mpcfreeold,ialeatoric,itied,ilink,
+      &     nang,iang(3),nodeang,nodeload
+ !     
+       real*8 xforc(*),trab(7,*),coefmpc(*),xnor(*),val,co(3,*),dot,
+      &     thicke(mi(3),*),pi,xboun(*),xnoref(3),dmax,d(3,3),e(3,3,3),
+-     &     alpha,q(3),w(3),xn(3),a(3,3),a1(3),a2(3),dd,c1,c2,c3,ww,
+-     &     vold(0:mi(2),*),e1(3),e2(3),t1(3),b(3,3),x(3),y(3),fv1(3),
+-     &     fv2(3),z(3,3),xi1,xi2,xi3,u(3,3),r(3,3),c(3,3),
++     &     xn(3),a(3,3),dd,
++     &     vold(0:mi(2),*),e1(3),e2(3),t1(3),fv1(3),
++     &     fv2(3),
+      &     p(3),fac
+ !     
+       data d /1.d0,0.d0,0.d0,0.d0,1.d0,0.d0,0.d0,0.d0,1./
+@@ -130,6 +130,20 @@
+         if(nam.gt.0) iamplitude=iamforc(i)
+         idir=ndirforc(i)
+         val=xforc(i)
++!     
++!     moment on a beam or shell: if a mean rotation MPC was created in
++!     a previous step, ilforc points to the force on its angle; this
++!     force (and not force i) contains the actual value
++!     
++        if(idir.gt.3) then
++          idof=8*(node-1)+idir
++          call nident(ikforc,idof,nforc,id)
++          k=ilforc(id)
++          if(nodeforc(1,k).ne.node) then
++            val=xforc(k)
++            if(nam.gt.0) iamplitude=iamforc(k)
++          endif
++        endif
+ !     
+         if(rig(node).ne.0) then
+           if(idir.gt.3) then
+@@ -211,7 +225,7 @@ c     val=xforc(i)
+             endif
+             irotnode=nk
+             rig(node)=irotnode
+-            inotr(1,irotnode)=inotr(1,node)
++            if(ntrans.gt.0) inotr(1,irotnode)=inotr(1,node)
+             write(27,*) 'a KNOT was generated in node ',node
+             write(27,*)
+             nk=nk+1
+@@ -225,273 +239,21 @@ c     val=xforc(i)
+      &             irotnode,iexpnode,
+      &             labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,nk,nk_,
+      &             nodeboun,ndirboun,ikboun,ilboun,nboun,nboun_,
++     &             iamboun,nam,
+      &             idepnodes,typeboun,co,xboun,istep,k,ndepnodes,
+      &             idim,e1,e2,t1)
+             enddo
+ !     
+-!     determine the location of the center of gravity of
+-!     the section and its displacements
+-!     
+-            do l=1,3
+-              q(l)=0.d0
+-              w(l)=0.d0
+-            enddo
+-            if(ndepnodes.eq.3) then
+-              do k=1,ndepnodes,2
+-                nod=idepnodes(k)
+-                do l=1,3
+-                  q(l)=q(l)+co(l,nod)
+-                  w(l)=w(l)+vold(l,nod)
+-                enddo
+-              enddo
+-              do l=1,3
+-                q(l)=q(l)/2.d0
+-                w(l)=w(l)/2.d0
+-              enddo
+-            else
+-              do k=1,ndepnodes
+-                nod=idepnodes(k)
+-                do l=1,3
+-                  q(l)=q(l)+co(l,nod)
+-                  w(l)=w(l)+vold(l,nod)
+-                enddo
+-              enddo
+-              do l=1,3
+-                q(l)=q(l)/ndepnodes
+-                w(l)=w(l)/ndepnodes
+-              enddo
+-!     
+-!     check whether the displacements are zero
+-!     
+-              dd=dsqrt(w(1)*w(1)+w(2)*w(2)+w(3)*w(3))
+-              if(dd.lt.1.d-20) then
+-                do l=1,3
+-                  vold(l,irefnode)=0.d0
+-                  vold(l,irotnode)=0.d0
+-                  vold(l,iexpnode)=0.d0
+-                enddo
+-              else
+-              endif
+-!     
+-!     determine the uniform expansion
+-!     
+-              alpha=0.d0
+-              ncgnodes=0
+-              do k=1,ndepnodes
+-                nod=idepnodes(k)
+-                dd=(co(1,nod)-q(1))**2
+-     &               +(co(2,nod)-q(2))**2
+-     &               +(co(3,nod)-q(3))**2
+-                if(dd.lt.1.d-20) then
+-                  ncgnodes=ncgnodes+1
+-                  cycle
+-                endif
+-                alpha=alpha+dsqrt(
+-     &               ((co(1,nod)+vold(1,nod)-q(1)-w(1))**2
+-     &               +(co(2,nod)+vold(2,nod)-q(2)-w(2))**2
+-     &               +(co(3,nod)+vold(3,nod)-q(3)-w(3))**2)/dd)
+-              enddo
+-              if(ndepnodes-ncgnodes.gt.0) then
+-                alpha=alpha/(ndepnodes-ncgnodes)
+-              endif
+-!     
+-!     determine the displacements of irotnodes
+-!     
+-              do l=1,3
+-                do m=1,3
+-                  a(l,m)=0.d0
+-                enddo
+-                xn(l)=0.d0
+-              enddo
+-!              
+-              ncgnodes=0
+-              do k=1,ndepnodes
+-                nod=idepnodes(k)
+-                dd=0.d0
+-                do l=1,3
+-                  a1(l)=co(l,nod)-q(l)
+-                  a2(l)=vold(l,nod)-w(l)
+-                  dd=dd+a1(l)*a1(l)
+-                enddo
+-                dd=dsqrt(dd)
+-                if(dd.lt.1.d-10) then
+-                  ncgnodes=ncgnodes+1
+-                  cycle
+-                endif
+-                do l=1,3
+-                  a1(l)=a1(l)/dd
+-                  a2(l)=a2(l)/dd
+-                enddo
+-                xn(1)=xn(1)+(a1(2)*a2(3)-a1(3)*a2(2))
+-                xn(2)=xn(2)+(a1(3)*a2(1)-a1(1)*a2(3))
+-                xn(3)=xn(3)+(a1(1)*a2(2)-a1(2)*a2(1))
+-                do l=1,3
+-                  do m=1,3
+-                    a(l,m)=a(l,m)+a1(l)*a1(m)
+-                  enddo
+-                enddo
+-              enddo
+-!     
+-              if(ndepnodes-ncgnodes.gt.0) then
+-                do l=1,3
+-                  do m=1,3
+-                    a(l,m)=a(l,m)/(ndepnodes-ncgnodes)
+-                  enddo
+-                  xn(l)=xn(l)/(ndepnodes-ncgnodes)
+-                  a(l,l)=1.d0-a(l,l)
+-                enddo
+-              endif
+-!     
+-              m=3
+-              nrhs=1
+-              call dgesv(m,nrhs,a,m,ipiv,xn,m,info)
+-              if(info.ne.0) then
+-                write(*,*) '*ERROR in gen3dforc:'
+-                write(*,*) '       singular system of equations'
+-                call exit(201)
+-              endif
+-!     
+-              dd=0.d0
+-              do l=1,3
+-                dd=dd+xn(l)*xn(l)
+-              enddo
+-              dd=dsqrt(dd)
+-              do l=1,3
+-                xn(l)=dasin(dd/alpha)*xn(l)/dd
+-              enddo
+-!     
+-!     determine the displacements of irefnode
+-!     
+-              ww=dsqrt(xn(1)*xn(1)+xn(2)*xn(2)+xn(3)*xn(3))
+-!     
+-              c1=dcos(ww)
+-              if(ww.gt.1.d-10) then
+-                c2=dsin(ww)/ww
+-              else
+-                c2=1.d0
+-              endif
+-              if(ww.gt.1.d-5) then
+-                c3=(1.d0-c1)/ww**2
+-              else
+-                c3=0.5d0
+-              endif
+-!     
+-!     rotation matrix r
+-!     
+-              do k=1,3
+-                do l=1,3
+-                  r(k,l)=c1*d(k,l)+
+-     &                 c2*(e(k,1,l)*xn(1)+e(k,2,l)*xn(2)+
+-     &                 e(k,3,l)*xn(3))+c3*xn(k)*xn(l)
+-                enddo
+-              enddo
+-!     
+-!     copying the displacements
+-!     
+-              do l=1,3
+-                vold(l,irefnode)=w(l)
+-                vold(l,irotnode)=xn(l)
+-              enddo
+-c     vold(1,iexpnode)=alpha
+-              vold(1,iexpnode)=alpha-1.d0
+-!     
+-!     correction of the expansion values for beam sections
+-!     
+-              if(idim.eq.2) then
++!     determine the start values of the knot from the actual
++!     displacements of the section
+ !     
+-!     initializing matrices b and c
+-!     
+-                do l=1,3
+-                  do m=1,3
+-                    b(l,m)=0.d0
+-                    c(l,m)=0.d0
+-                  enddo
+-                enddo
+-!     
+-!     solving a least squares problem to determine 
+-!     the transpose of the deformation gradient:
+-!     c.F^T=b
+-!     
+-                do k=1,ndepnodes
+-                  nod=idepnodes(k)
+-                  do l=1,3
+-                    x(l)=co(l,nod)-q(l)
+-                    y(l)=x(l)+vold(l,nod)-w(l)
+-                  enddo
+-                  do l=1,3
+-                    do m=1,3
+-                      c(l,m)=c(l,m)+x(l)*x(m)
+-                      b(l,m)=b(l,m)+x(l)*y(m)
+-                    enddo
+-                  enddo
+-                enddo
+-!     
+-!     solving the linear equation system
+-!     
+-                m=3
+-                nrhs=3
+-                call dgesv(m,nrhs,c,m,ipiv,b,m,info)
+-                if(info.ne.0) then
+-                  write(*,*) '*ERROR in gen3dforc:'
+-                  write(*,*) '       singular system of equations'
+-                  call exit(201)
+-                endif
+-!     
+-!     now b=F^T
+-!     
+-!     constructing the right stretch tensor
+-!     U=F^T.R
+-!     
+-                do l=1,3
+-                  do m=l,3
+-                    u(l,m)=b(l,1)*r(1,m)+b(l,2)*r(2,m)+
+-     &                   b(l,3)*r(3,m)
+-                  enddo
+-                enddo
+-                u(2,1)=u(1,2)
+-                u(3,1)=u(1,3)
+-                u(3,2)=u(2,3)
+-!     
+-!     determining the eigenvalues and eigenvectors of U
+-!     
+-                m=3
+-                matz=1
+-                ier=0
+-                call eigsymd(m,u,w,matz,z,ier)
+-                if(ier.ne.0) then
+-                  write(*,*) 
+-     &                 '*ERROR in knotmpc while calculating the'
+-                  write(*,*) '       eigenvalues/eigenvectors'
+-                  call exit(201)
+-                endif
+-!     
+-                if((dabs(w(1)-1.d0).lt.dabs(w(2)-1.d0)).and.
+-     &               (dabs(w(1)-1.d0).lt.dabs(w(3)-1.d0))) then
+-                  l=2
+-                  m=3
+-                elseif((dabs(w(2)-1.d0).lt.dabs(w(1)-1.d0)).and.
+-     &                 (dabs(w(2)-1.d0).lt.dabs(w(3)-1.d0))) then
+-                  l=1
+-                  m=3
+-                else
+-                  l=1
+-                  m=2
+-                endif
+-                xi1=datan2((z(1,l)*e2(1)+z(2,l)*e2(2)+z(3,l)*e2(2)),
+-     &               (z(1,l)*e1(1)+z(2,l)*e1(2)+z(3,l)*e1(2)))
+-                xi2=w(l)-1.d0
+-                xi3=w(m)-1.d0
+-!     
+-                vold(1,iexpnode)=xi1
+-                vold(2,iexpnode)=xi2
+-                vold(3,iexpnode)=xi3
+-              endif
+-            endif
++            call knotini(idepnodes,ndepnodes,idim,irefnode,
++     &           irotnode,iexpnode,e1,t1,co,vold,mi,labmpc,
++     &           ipompc,nodempc,nmpc)
+ !     
+ !     apply the moment
+ !     
+             idir=idir-3
+-            val=xforc(i)
+             call forcadd(irotnode,idir,val,nodeforc,
+      &           ndirforc,xforc,nforc,nforc_,iamforc,
+      &           iamplitude,nam,ntrans,trab,inotr,co,
+@@ -612,6 +374,9 @@ c     vold(1,iexpnode)=alpha
+             if(ilforc(id).ne.i) cycle
+ 
+             idirref=idir-3
++            do j=1,3
++              xn(j)=0.d0
++            enddo
+ !     
+             if(lakon(ielem)(7:7).eq.'L') then
+               lstart=3
+diff --git a/src/gen3dnor.f b/src/gen3dnor.f
+index e406602..7c31c11 100644
+--- a/src/gen3dnor.f
++++ b/src/gen3dnor.f
+@@ -951,6 +951,7 @@ c                do j=1,2
+      &               irotnode,iexpnode,
+      &               labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,nk,nk_,
+      &               nodeboun,ndirboun,ikboun,ilboun,nboun,nboun_,
++     &               iamboun,nam,
+      &               idepnodes,typeboun,co,xboun,istep,k,
+      &               ndepnodes,idim,e1,e2,t1)
+               enddo
+diff --git a/src/knotini.f b/src/knotini.f
+new file mode 100644
+index 0000000..0d891df
+--- /dev/null
++++ b/src/knotini.f
+@@ -0,0 +1,327 @@
++!     
++!     CalculiX - A 3-dimensional finite element program
++!     Copyright (C) 1998-2026 Guido Dhondt
++!     
++!     This program is free software; you can redistribute it and/or
++!     modify it under the terms of the GNU General Public License as
++!     published by the Free Software Foundation(version 2);
++!     
++!     
++!     This program is distributed in the hope that it will be useful,
++!     but WITHOUT ANY WARRANTY; without even the implied warranty of 
++!     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the 
++!     GNU General Public License for more details.
++!     
++!     You should have received a copy of the GNU General Public License
++!     along with this program; if not, write to the Free Software
++!     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
++!     
++      subroutine knotini(idepnodes,ndepnodes,idim,irefnode,irotnode,
++     &     iexpnode,e1,t1,co,vold,mi,labmpc,ipompc,nodempc,nmpc)
++!     
++!     a knot is created in a step in which the section may already be
++!     displaced: determines the start values of the knot
++!     - translation: vold(1..3,irefnode)
++!     - rotation vector: vold(1..3,irotnode)
++!     - expansion: vold(1..3,iexpnode)
++!     such that the knot MPC's (cf. nonlinmpc.f)
++!     
++!     u(node)=u(irefnode)+(R.U-I).(x(node)-x(irefnode))
++!     
++!     reproduce the actual displacements of the section. R is the
++!     rotation matrix, U the right stretch tensor:
++!     
++!     idim=2 (plane section), local axes e1 and e2, normal t1:
++!     U=t1*t1+u11*e1*e1+u22*e2*e2+u12*(e1*e2+e2*e1);
++!     vold(1..3,iexpnode)=(u12,u11-1,u22-1); the knot MPC's are marked
++!     with an S in position 6 of the label. (Without mark the values
++!     are an angle and two principal values, cf. nonlinmpc.f. These
++!     cannot be used here since the angle is not defined for u11=u22,
++!     u12=0. gen3dboun.f converts and marks the other plane knots at
++!     the start of a nonlinear dynamic step)
++!     
++!     else (uniform expansion): U=alpha*I; 
++!     vold(1,iexpnode)=alpha-1
++!     
++!     the nodes of a section lie in a plane (beams) or on a line
++!     (shells). Therefore, they only determine the deformation
++!     gradient F=R.U within this plane or along this line; normal to it
++!     there is no stretch, i.e. the normal is only rotated
++!     
++      implicit none
++!     
++      character*20 labmpc(*)
++!     
++      integer idepnodes(*),ndepnodes,idim,irefnode,irotnode,iexpnode,
++     &     mi(*),i,j,k,l,node(4),nnodes,ipompc(*),
++     &     nodempc(3,*),nmpc,index
++!     
++      real*8 e1(3),t1(3),co(3,*),vold(0:mi(2),*),q(3),w(3),a(3,3),
++     &     f(3,3),r(3,3),x(3),y(3),x1,x2,x3,s1,s2,s12,c11,c12,c22,det,
++     &     tr,dd,u11,u12,u22,umean,alpha,s,c,rot(3),
++     &     qu(4),dmax
++!     
++      do l=1,3
++        vold(l,irefnode)=0.d0
++        vold(l,irotnode)=0.d0
++        vold(l,iexpnode)=0.d0
++      enddo
++!     
++!     nodes describing the section. Beams: the corner nodes 1..4; the
++!     middle nodes 5..8 do not belong to the expanded element if the
++!     beam node is a middle node or if the element is linear. Shells:
++!     the bottom and top node
++!     
++      if(ndepnodes.eq.3) then
++        nnodes=2
++        node(1)=idepnodes(1)
++        node(2)=idepnodes(3)
++      else
++        nnodes=4
++        do k=1,4
++          node(k)=idepnodes(k)
++        enddo
++      endif
++!     
++!     no displacements (e.g. first step): the start values are zero.
++!     All nodes have to be checked: the mean displacement is also zero
++!     if the section rotates about its center
++!     
++      dmax=0.d0
++      do k=1,nnodes
++        do l=1,3
++          dmax=max(dmax,dabs(vold(l,node(k))))
++        enddo
++      enddo
++!     
++!     marking the MPC's of this knot (these are the last ones)
++!     
++      do i=nmpc,1,-1
++        if(labmpc(i)(1:4).ne.'KNOT') exit
++        index=nodempc(3,ipompc(i))
++        if(nodempc(1,index).ne.irefnode) exit
++        if(idim.eq.2) then
++          labmpc(i)(6:6)='S'
++          nodempc(2,nodempc(3,index))=1
++        endif
++      enddo
++!     
++      if(dmax.lt.1.d-20) return
++!     
++!     center of the section and its displacement
++!     
++      do l=1,3
++        q(l)=0.d0
++        w(l)=0.d0
++        do k=1,nnodes
++          q(l)=q(l)+co(l,node(k))
++          w(l)=w(l)+vold(l,node(k))
++        enddo
++        q(l)=q(l)/nnodes
++        w(l)=w(l)/nnodes
++      enddo
++!     
++      if(nnodes.eq.2) then
++!     
++!     shell: line x before and line y after deformation. The rotation
++!     about the line is not known: the smallest rotation from x to y
++!     is taken
++!     
++        do l=1,3
++          x(l)=co(l,node(2))-co(l,node(1))
++          y(l)=x(l)+vold(l,node(2))-vold(l,node(1))
++        enddo
++        c=x(1)*y(1)+x(2)*y(2)+x(3)*y(3)
++        rot(1)=x(2)*y(3)-x(3)*y(2)
++        rot(2)=x(3)*y(1)-x(1)*y(3)
++        rot(3)=x(1)*y(2)-x(2)*y(1)
++        s=dsqrt(rot(1)**2+rot(2)**2+rot(3)**2)
++        if(s.gt.0.d0) then
++          do l=1,3
++            rot(l)=datan2(s,c)*rot(l)/s
++          enddo
++        endif
++        alpha=dsqrt((y(1)**2+y(2)**2+y(3)**2)/
++     &       (x(1)**2+x(2)**2+x(3)**2))
++!     
++!     irefnode is not in the middle if the shell has an offset
++!     
++        dd=((co(1,irefnode)-q(1))*x(1)+(co(2,irefnode)-q(2))*x(2)
++     &       +(co(3,irefnode)-q(3))*x(3))/
++     &       (x(1)**2+x(2)**2+x(3)**2)
++        do l=1,3
++          vold(l,irefnode)=w(l)+dd*(y(l)-x(l))
++          vold(l,irotnode)=rot(l)
++        enddo
++        vold(1,iexpnode)=alpha-1.d0
++        return
++      endif
++!     
++!     beam: orthonormal basis a(*,1),a(*,2) in the plane of the
++!     section, a(*,3) normal to it
++!     
++      if(idim.eq.2) then
++        do l=1,3
++          a(l,1)=e1(l)
++          a(l,3)=t1(l)
++        enddo
++        a(1,2)=a(2,3)*a(3,1)-a(3,3)*a(2,1)
++        a(2,2)=a(3,3)*a(1,1)-a(1,3)*a(3,1)
++        a(3,2)=a(1,3)*a(2,1)-a(2,3)*a(1,1)
++      else
++        do l=1,3
++          a(l,1)=co(l,node(2))-co(l,node(1))
++          x(l)=co(l,node(4))-co(l,node(1))
++        enddo
++        a(1,3)=a(2,1)*x(3)-a(3,1)*x(2)
++        a(2,3)=a(3,1)*x(1)-a(1,1)*x(3)
++        a(3,3)=a(1,1)*x(2)-a(2,1)*x(1)
++        do j=1,3,2
++          dd=dsqrt(a(1,j)**2+a(2,j)**2+a(3,j)**2)
++          do l=1,3
++            a(l,j)=a(l,j)/dd
++          enddo
++        enddo
++        a(1,2)=a(2,3)*a(3,1)-a(3,3)*a(2,1)
++        a(2,2)=a(3,3)*a(1,1)-a(1,3)*a(3,1)
++        a(3,2)=a(1,3)*a(2,1)-a(2,3)*a(1,1)
++      endif
++!     
++!     images f(*,1) and f(*,2) of a(*,1) and a(*,2): least squares
++!     solution of y=f(*,1)*x1+f(*,2)*x2 in the corner nodes
++!     
++      s1=0.d0
++      s2=0.d0
++      s12=0.d0
++      do l=1,3
++        do j=1,3
++          f(l,j)=0.d0
++        enddo
++      enddo
++      do k=1,nnodes
++        do l=1,3
++          x(l)=co(l,node(k))-q(l)
++          y(l)=x(l)+vold(l,node(k))-w(l)
++        enddo
++        x1=x(1)*a(1,1)+x(2)*a(2,1)+x(3)*a(3,1)
++        x2=x(1)*a(1,2)+x(2)*a(2,2)+x(3)*a(3,2)
++        s1=s1+x1*x1
++        s2=s2+x2*x2
++        s12=s12+x1*x2
++        do l=1,3
++          f(l,1)=f(l,1)+x1*y(l)
++          f(l,2)=f(l,2)+x2*y(l)
++        enddo
++      enddo
++      det=s1*s2-s12*s12
++      do l=1,3
++        x(l)=(s2*f(l,1)-s12*f(l,2))/det
++        f(l,2)=(s1*f(l,2)-s12*f(l,1))/det
++        f(l,1)=x(l)
++      enddo
++!     
++!     stretch tensor in the plane of the section: U=sqrt(C), C=F^T.F.
++!     For a 2x2-matrix: U=(C+sqrt(det(C))*I)/tr(U)
++!     with tr(U)=sqrt(tr(C)+2*sqrt(det(C)))
++!     
++      c11=f(1,1)**2+f(2,1)**2+f(3,1)**2
++      c22=f(1,2)**2+f(2,2)**2+f(3,2)**2
++      c12=f(1,1)*f(1,2)+f(2,1)*f(2,2)+f(3,1)*f(3,2)
++      det=dsqrt(c11*c22-c12*c12)
++      tr=dsqrt(c11+c22+2.d0*det)
++      u11=(c11+det)/tr
++      u22=(c22+det)/tr
++      u12=c12/tr
++!     
++!     rotated basis: R.a(*,1), R.a(*,2) (columns of F.U**(-1)) and
++!     R.a(*,3)=R.a(*,1) x R.a(*,2)
++!     
++      do l=1,3
++        x(l)=(u22*f(l,1)-u12*f(l,2))/det
++        f(l,2)=(u11*f(l,2)-u12*f(l,1))/det
++        f(l,1)=x(l)
++      enddo
++      f(1,3)=f(2,1)*f(3,2)-f(3,1)*f(2,2)
++      f(2,3)=f(3,1)*f(1,2)-f(1,1)*f(3,2)
++      f(3,3)=f(1,1)*f(2,2)-f(2,1)*f(1,2)
++!     
++      do i=1,3
++        do j=1,3
++          r(i,j)=f(i,1)*a(j,1)+f(i,2)*a(j,2)+f(i,3)*a(j,3)
++        enddo
++      enddo
++!     
++!     rotation vector (length smaller than or equal to pi) from R by
++!     means of the quaternion qu; to avoid cancellation its largest
++!     component, in position i, is determined first
++!     
++      qu(1)=1.d0+r(1,1)-r(2,2)-r(3,3)
++      qu(2)=1.d0-r(1,1)+r(2,2)-r(3,3)
++      qu(3)=1.d0-r(1,1)-r(2,2)+r(3,3)
++      qu(4)=1.d0+r(1,1)+r(2,2)+r(3,3)
++      i=1
++      do j=2,4
++        if(qu(j).gt.qu(i)) i=j
++      enddo
++      if(i.eq.4) then
++        qu(1)=r(3,2)-r(2,3)
++        qu(2)=r(1,3)-r(3,1)
++        qu(3)=r(2,1)-r(1,2)
++      else
++        j=mod(i,3)+1
++        k=mod(j,3)+1
++        qu(j)=r(i,j)+r(j,i)
++        qu(k)=r(i,k)+r(k,i)
++        qu(4)=r(k,j)-r(j,k)
++        if(qu(4).lt.0.d0) then
++          do l=1,4
++            qu(l)=-qu(l)
++          enddo
++        endif
++      endif
++      s=dsqrt(qu(1)**2+qu(2)**2+qu(3)**2)
++      if(s.gt.0.d0) then
++        do l=1,3
++          rot(l)=2.d0*datan2(s,qu(4))*qu(l)/s
++        enddo
++      else
++        do l=1,3
++          rot(l)=0.d0
++        enddo
++      endif
++!     
++!     expansion values
++!     
++      umean=(u11+u22)/2.d0
++      if(idim.eq.2) then
++        vold(1,iexpnode)=u12
++        vold(2,iexpnode)=u11-1.d0
++        vold(3,iexpnode)=u22-1.d0
++      else
++        vold(1,iexpnode)=umean-1.d0
++      endif
++!     
++!     translation of irefnode; it does not coincide with the center of
++!     the section if the beam has an offset
++!     
++      do l=1,3
++        x(l)=co(l,irefnode)-q(l)
++      enddo
++      x1=x(1)*a(1,1)+x(2)*a(2,1)+x(3)*a(3,1)
++      x2=x(1)*a(1,2)+x(2)*a(2,2)+x(3)*a(3,2)
++      x3=x(1)*a(1,3)+x(2)*a(2,3)+x(3)*a(3,3)
++      if(idim.eq.2) then
++        s1=u11*x1+u12*x2
++        s2=u12*x1+u22*x2
++      else
++        s1=umean*x1
++        s2=umean*x2
++        x3=umean*x3
++      endif
++      do l=1,3
++        vold(l,irefnode)=w(l)-x(l)+f(l,1)*s1+f(l,2)*s2+f(l,3)*x3
++        vold(l,irotnode)=rot(l)
++      enddo
++!     
++      return
++      end
+diff --git a/src/knotmpc.f b/src/knotmpc.f
+index c46d37d..0025d0f 100644
+--- a/src/knotmpc.f
++++ b/src/knotmpc.f
+@@ -19,7 +19,8 @@
+       subroutine knotmpc(ipompc,nodempc,coefmpc,irefnode,irotnode,
+      &  iexpnode,
+      &  labmpc,nmpc,nmpc_,mpcfree,ikmpc,ilmpc,nk,nk_,nodeboun,ndirboun,
+-     &  ikboun,ilboun,nboun,nboun_,idepnodes,typeboun,co,xboun,istep,
++     &  ikboun,ilboun,nboun,nboun_,iamboun,nam,
++     &  idepnodes,typeboun,co,xboun,istep,
+      &  k,ndepnodes,idim,e1,e2,t1)
+ !
+ !     generates three knot MPC's for node "node" about reference
+@@ -34,7 +35,7 @@
+      &  ikmpc(*),idepnodes(*),k,ndepnodes,idim,n,matz,ier,i,
+      &  ilmpc(*),node,id,mpcfreeold,j,idof,l,nodeboun(*),
+      &  ndirboun(*),ikboun(*),ilboun(*),nboun,nboun_,irefnode,
+-     &  irotnode,iexpnode,istep,ispcnode,inode
++     &  irotnode,iexpnode,istep,ispcnode,inode,iamboun(*),nam
+ !
+       real*8 coefmpc(*),co(3,*),xboun(*),e(3,3,3),dc(3,3,3),s(3,3),
+      &  w(3),z(3,3),fv1(3),fv2(3),e1(3),e2(3),t1(3),sx,sy,sz,sxx,
+@@ -273,6 +274,10 @@ c            write(*,*) 'e2 ',e2(1),e2(2),e2(3)
+             nodeboun(nboun)=ispcnode
+             ndirboun(nboun)=j
+             typeboun(nboun)='R'
++!     
++!           no amplitude
++!     
++            if(nam.gt.0) iamboun(nboun)=0
+             if(istep.gt.1) then
+                xboun(nboun)=0.d0
+             endif
+@@ -396,6 +401,10 @@ c            write(*,*) 'e2 ',e2(1),e2(2),e2(3)
+             nodeboun(nboun)=ispcnode
+             ndirboun(nboun)=j
+             typeboun(nboun)='R'
++!     
++!           no amplitude
++!     
++            if(nam.gt.0) iamboun(nboun)=0
+             if(istep.gt.1) then
+                xboun(nboun)=0.d0
+             endif
+diff --git a/src/nonlinmpc.f b/src/nonlinmpc.f
+index 0437085..1b9c6fd 100644
+--- a/src/nonlinmpc.f
++++ b/src/nonlinmpc.f
+@@ -27,6 +27,8 @@
+ !     
+       character*8 lakon(*)
+       character*20 labmpc(*),label
++!     
++      logical stretch
+ !     
+       integer ipompc(*),nodempc(3,*),irefnode,irotnode,idir,
+      &     nmpc,index,ii,inode,node,id,ikboun(*),ilboun(*),nboun,
+@@ -217,6 +219,13 @@ c     &                                    dc(i,j,3)*w(3)
+ !     
+          read(labmpc(ii)(5:5),'(i1)') idim
+ !     
++!     stretch=.true.: the expansion values are the components of the
++!     stretch tensor in the plane of the section (knots in nonlinear
++!     dynamics, cf. knotini.f and gen3dboun.f), else they are an angle
++!     and two principal values
++!     
++         stretch=(labmpc(ii)(6:6).eq.'S')
++!     
+ !     expansion node
+ !     
+          index=nodempc(3,index)
+@@ -354,6 +363,15 @@ c     &                                    dc(i,j,3)*w(3)
+                      e11(i,j)=e1(i)*e1(j)
+                      e22(i,j)=e2(i)*e2(j)
+                      e12(i,j)=e1(i)*e2(j)+e2(i)*e1(j)
++!     
++                     if(stretch) then
++                        u(i,j)=t1(i)*t1(j)+xi2*e11(i,j)
++     &                       +xi3*e22(i,j)+xi1*e12(i,j)
++                        u1(i,j)=e12(i,j)
++                        u2(i,j)=e11(i,j)
++                        u3(i,j)=e22(i,j)
++                        cycle
++                     endif
+ !     
+                      u(i,j)=t1(i)*t1(j)
+      &                    +((xi2*dco)**2+(xi3*dsi)**2)*e11(i,j)
+@@ -416,7 +434,7 @@ c     &                                    dc(i,j,3)*w(3)
+ !     if xi2=xi3 xi1 cannot be determined, since its coefficient
+ !     is always zero (cf. definition of u1)
+ !     
+-            if(dabs(xi2-xi3).lt.1.d-10) then
++            if((dabs(xi2-xi3).lt.1.d-10).and.(.not.stretch)) then
+                coefmpc(indexexp1)=0.d0
+ c     if(nodempc(2,indexexp1).ne.2) then
+                if(icascade.lt.1) icascade=1
