@@ -1,0 +1,134 @@
+#!/bin/sh
+#
+# checks the connection of a solver plugin with four small examples
+#
+#   ./run /path/to/CalculiX /path/to/directory/with/the/examples
+#
+#      each deck without a plugin and with the two example plugins, then the
+#      coordinates and equation numbers with the plugin rigidbody
+#
+#   ./run /path/to/CalculiX /full/path/to/libmysolver.so direct
+#   ./run /path/to/CalculiX /full/path/to/libmysolver.so iterative
+#
+#      each deck without a plugin and with your plugin of this kind
+#
+# each result is compared with the exact value given in the input deck
+
+usage(){
+    echo "usage: ./run /path/to/CalculiX /path/to/plugindirectory"
+    echo "   or: ./run /path/to/CalculiX /path/to/plugin direct|iterative"
+    exit 1
+}
+
+if [ $# -eq 2 ]
+then
+    list="none direct iterative"
+    examples=1
+elif [ $# -eq 3 ] && { [ "$3" = "direct" ] || [ "$3" = "iterative" ]; }
+then
+    list="none $3"
+    examples=0
+else
+    usage
+fi
+
+ccx=$1
+plugins=$2
+failed=0
+
+# library <name>: path of the plugin
+
+library(){
+    if [ $examples -eq 1 ]
+    then
+	ls $plugins/libccx_$1.*
+    else
+	echo $plugins
+    fi
+}
+
+# calc <plugin> <deck>: run one example
+
+calc(){
+    if [ "$1" = "none" ]
+    then
+	unset CCX_SOLVER_PLUGIN
+    else
+	CCX_SOLVER_PLUGIN=$(library $1)
+	export CCX_SOLVER_PLUGIN
+    fi
+    rm -f $2.dat
+    $ccx -i $2 > $2.log 2>&1 || report "$1 $2" "stopped"
+}
+
+report(){
+    echo "$1: $2"
+    if [ "$2" != "ok" ]
+    then
+	failed=1
+    fi
+}
+
+# value <title> <deck> <first field of the line> <field> <exact value>
+
+value(){
+    result=$(awk -v key=$3 -v f=$4 -v e=$5 '$1==key&&NF>=4&&!n {n=1;
+      d=($f-e)/e; if(d<0) d=-d; if(d<1.e-6) print "ok"; else print $f}' $2.dat)
+    report "$1" "${result:-no result}"
+}
+
+# message <title> <deck> <text which must be in the output>
+
+message(){
+    if grep -q "$3" $2.log
+    then
+	report "$1" ok
+    else
+	report "$1" "message is missing: $3"
+    fi
+}
+
+for p in $list
+do
+    calc $p block
+    value "$p block: displacement" block 27 2 4.761905E-03
+    calc $p rod
+    value "$p rod: frequency" rod 1 4 1.298520E+04
+    value "$p rod: displacement" rod 44 2 4.761905E-02
+    calc $p friction
+    value "$p friction: displacement" friction 16 4 -9.623810E-03
+    calc $p free
+    case $p in
+	direct)
+	    message "$p block: solved" block "Solving .* plugin"
+	    message "$p rod: factor is kept" rod "Factoring .* plugin"
+	    message "$p friction: solved" friction "Solving .* plugin"
+	    message "$p free: reported" free "found a singular matrix"
+	    ;;
+	iterative)
+
+	    # the example declines friction; another method may solve it
+
+	    message "$p block: solved" block "Solving .* plugin"
+	    message "$p rod: frequency not asked" rod "not for the iterative"
+	    message "$p friction: solved or declined" friction \
+		    "Solving .* plugin\|declines"
+	    ;;
+    esac
+done
+
+if [ $examples -eq 1 ]
+then
+    calc rigidbody free
+    for m in "translation x" "translation y" "translation z" \
+	     "rotation x" "rotation y" "rotation z"
+    do
+	message "rigidbody free: $m" free "$m: [0-9.]*e-1[5-9]"
+    done
+fi
+
+if [ $failed -eq 0 ]
+then
+    echo "all checks ok"
+fi
+exit $failed

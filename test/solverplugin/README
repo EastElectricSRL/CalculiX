@@ -1,0 +1,26 @@
+Two small solver plugins, a test plugin and four examples. The guide is
+doc/solverplugin.md, the interface is src/solverplugin.h.
+
+direct.c     LU factorization of a band matrix, the factors are kept
+iterative.c  conjugate gradients with an incomplete Cholesky preconditioner and
+             rigid body motions of slices of the model
+rigidbody.c  checks the coordinates and equation numbers; solves nothing
+
+They are teaching code, not solvers for large models.
+
+make                                 creates the three libraries here
+./run /path/to/CalculiX $PWD         runs the examples
+./run /path/to/CalculiX /full/path/to/libmysolver.so direct
+                                     the same with your own plugin; the last
+                                     word is its kind: direct or iterative
+
+block.inp     one matrix, one solution
+rod.inp       frequencies (one matrix, many solutions), then a static step
+friction.inp  unsymmetric matrix; the iterative example declines
+free.inp      model without supports; the direct plugin reports it
+
+All other examples of the directory "test" can be run with a plugin too (open
+point: this version chooses the plugin with an environment variable):
+
+export CCX_SOLVER_PLUGIN=/full/path/to/libccx_direct.so
+./compare
