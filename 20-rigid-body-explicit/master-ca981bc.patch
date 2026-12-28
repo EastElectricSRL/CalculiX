@@ -16,8 +16,12 @@ checkexplmpc.c accepts only those MPC's for which this holds.
 
 Reported by FEA-eng (#59) and sandervdbroek (#367). Needs 03-rigid-body-mpc, 09-coupling-on-edges, 10-tie-on-2d-and-1d-elements, 18-dynamic-reduced-elements, 19-initial-velocity.
 
+Correction of 28 December 2026: ccx stops with a message if the solution of an explicit
+step is not finite (last change in nonlingeo.c). Before, it wrote NaN and ended with exit code 0.
+
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
+
 diff --git a/src/CalculiX.h b/src/CalculiX.h
 index ae1924d..2d5b007 100644
 --- a/src/CalculiX.h
@@ -567,7 +571,7 @@ index 4f81ba0..983cbf6 100644
  !     axis
  !
 diff --git a/src/nonlingeo.c b/src/nonlingeo.c
-index 953888b..88165d9 100644
+index 953888b..359c4d7 100644
 --- a/src/nonlingeo.c
 +++ b/src/nonlingeo.c
 @@ -386,11 +386,12 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
@@ -604,6 +608,26 @@ index 953888b..88165d9 100644
      }
  
      /* invert nactdof */
+@@ -3243,6 +3254,19 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+ 	    }
+ 	  }
+ 	}
++
++	/* explicit dynamics: no equation solver and no convergence check
++	   would notice a solution which is not finite */
++
++	for(k=0;k<neq[1];++k){
++	  if(!isfinite(b[k])){
++	    printf("\n *ERROR in nonlingeo: the explicit dynamic solution is not\n");
++	    printf("        finite any more in increment %" ITGFORMAT "\n",iinc);
++	    printf("        possible reasons: time increment too large, degrees of\n");
++	    printf("        freedom without mass, nonlinear MPC's with many terms\n");
++	    FORTRAN(stop,());
++	  }
++	}
+       }
+       
+       /* mortar */
 diff --git a/src/rigidbodys.f b/src/rigidbodys.f
 index 2505971..b419286 100644
 --- a/src/rigidbodys.f

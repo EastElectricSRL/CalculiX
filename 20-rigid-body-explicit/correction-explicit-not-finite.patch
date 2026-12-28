@@ -1,0 +1,52 @@
+From: east_electric <opensource@eastelectric.ro>
+Subject: [PATCH] *DYNAMIC, EXPLICIT: stop with a message if the solution is not finite
+
+Correction of patch 20-rigid-body-explicit, only for those who applied it before
+28 December 2026; the present patch 20 contains it.
+
+In an explicit step the accelerations follow from a division by the diagonal mass
+matrix, a=(fext-f)/M. As a rule no system of equations is solved which could fail, and
+there is no convergence check: a comparison with NaN is never true. If a mass is zero, or if the
+integration is unstable, ccx wrote NaN up to the end of the step and finished with exit
+code 0. Now it stops in the first increment in which the solution is not finite.
+
+Why it is needed with patch 20: beams with a static step, then *DYNAMIC, EXPLICIT.
+Without patch 16 ccx stops there ("singular system of equations"). With it (and 20)
+ccx ran on and gave NaN: the stretch of the clamped section is described by an angle
+which has almost no mass. Patch 30-dynamic-after-static removes this cause and gives
+the right results. The check here is for what remains, e.g. *MPC, PLANE or STRAIGHT in
+an explicit step, which give NaN in the official program as well.
+
+NaN with exit code 0 in explicit steps was reported before by sandervdbroek, with other
+causes (issue 217, also forum topic 4377, and issue 289).
+
+For v2.24 (57a4e71) and master (ca981bc); the file is the same in both. It needs no
+other patch.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+
+diff --git a/src/nonlingeo.c b/src/nonlingeo.c
+index 88165d9..359c4d7 100644
+--- a/src/nonlingeo.c
++++ b/src/nonlingeo.c
+@@ -3254,6 +3254,19 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+ 	    }
+ 	  }
+ 	}
++
++	/* explicit dynamics: no equation solver and no convergence check
++	   would notice a solution which is not finite */
++
++	for(k=0;k<neq[1];++k){
++	  if(!isfinite(b[k])){
++	    printf("\n *ERROR in nonlingeo: the explicit dynamic solution is not\n");
++	    printf("        finite any more in increment %" ITGFORMAT "\n",iinc);
++	    printf("        possible reasons: time increment too large, degrees of\n");
++	    printf("        freedom without mass, nonlinear MPC's with many terms\n");
++	    FORTRAN(stop,());
++	  }
++	}
+       }
+       
+       /* mortar */
