@@ -26,7 +26,7 @@ LIBS = \
        ../../LAPACK/lapack-3.12.1/liblapack.a \
        ../../LAPACK/lapack-3.12.1/librefblas.a \
        ../../ARPACK/libarpack_INTEL.a \
-       -lpthread -lm
+       -lpthread -lm -ldl
 
 CalculiX_MT: $(OCCXMAIN) CalculiX_MT.a  $(LIBS)
 	$(FC) -fopenmp -Wall -O2 -o $@ $(OCCXMAIN) CalculiX_MT.a $(LIBS)

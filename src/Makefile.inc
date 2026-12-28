@@ -1143,6 +1143,7 @@ setpardou.c \
 setparitg.c \
 sgi.c \
 solveeq.c \
+solverplugin.c \
 spooles.c \
 steadystate.c \
 stof.c \

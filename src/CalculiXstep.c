@@ -1367,6 +1367,9 @@ void CalculiXstep(int argc,char argv[][133],ITG **nelemloadp,double **xloadp,
     SFREE(ipointer);SFREE(mast1);
     if((icascade==0)&&(*nmethod<8))RENEW(irow,ITG,nzs[2]);
 
+    plugin_mesh(nk,co,ne,kon,ipkon,lakon,nactdof,mi,neq,nmethod,iperturb,
+		&mcs,cs);
+
     /* nmethod=1: static analysis   */
     /* nmethod=2: frequency analysis  */
     /* nmethod=3: buckling analysis */

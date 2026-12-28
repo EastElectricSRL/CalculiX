@@ -34,6 +34,12 @@ double *aupardiso=NULL;
 ITG mthread_mkl=0;
 char envMKL[32];
 
+/* pardiso_main calls pardiso_factor. Both ask the solver plugin (solverplugin.c)
+   when they are called from outside. builtin=1: the plugin has already been
+   asked for this system and did not solve it, so do not ask again */
+
+static ITG builtin=0;
+
 void pardiso_factor(double *ad, double *au, double *adb, double *aub, 
 		    double *sigma,ITG *icol, ITG *irow, 
 		    ITG *neq, ITG *nzs, ITG *symmetryflag, ITG *inputformat,
@@ -46,6 +52,11 @@ void pardiso_factor(double *ad, double *au, double *adb, double *aub,
     lfortran,index,id,k2;
   ITG ndim,nthread,nthread_v;
   double *b=NULL,*x=NULL;
+
+  if(!builtin){
+    if(plugin_factor(ad,au,adb,aub,sigma,icol,irow,neq,symmetryflag,
+		     inputformat,nzs3)) return;
+  }
 
   if(*symmetryflag==0){
     printf(" Factoring the system of equations using the symmetric pardiso solver\n");
@@ -315,6 +326,8 @@ void pardiso_solve(double *b, ITG *neq,ITG *symmetryflag,ITG *inputformat,
     msglvl=0,i,error=0;
   double *x=NULL;
 
+  if(plugin_solve(b,neq)) return;
+
   /*  if(*symmetryflag==0){
     printf(" Solving the system of equations using the symmetric pardiso solver\n");
   }else{
@@ -354,6 +367,8 @@ void pardiso_cleanup(ITG *neq,ITG *symmetryflag,ITG *inputformat){
     msglvl=0,error=0;
   double *b=NULL,*x=NULL;
 
+  if(plugin_cleanup()) return;
+
   if(*symmetryflag==0){
     mtype=-2;
   }else{
@@ -380,10 +395,15 @@ void pardiso_main(double *ad, double *au, double *adb, double *aub,
 		  ITG *neq, ITG *nzs,ITG *symmetryflag,ITG *inputformat,
 		  ITG *jq, ITG *nzs3,ITG *nrhs){
 
+  if(plugin_main(ad,au,adb,aub,sigma,b,icol,irow,neq,symmetryflag,
+		 inputformat,nzs3)) return;
+
   if(*neq==0) return;
 
+  builtin=1;
   pardiso_factor(ad,au,adb,aub,sigma,icol,irow, 
 		 neq,nzs,symmetryflag,inputformat,jq,nzs3);
+  builtin=0;
 
   pardiso_solve(b,neq,symmetryflag,inputformat,nrhs);
 

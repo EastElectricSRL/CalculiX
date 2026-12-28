@@ -3635,6 +3635,22 @@ void FORTRAN(preconditioning,(double *ad,double *au,double *b,ITG *neq,
 void FORTRAN(precondrandomfield,(double *auc,ITG *jqc,ITG *irowc,double *rhs,
 				 ITG *idesvar));
 
+ITG plugin_cleanup();
+
+ITG plugin_factor(double *ad,double *au,double *adb,double *aub,double *sigma,
+		  ITG *icol,ITG *irow,ITG *neq,ITG *symmetryflag,
+		  ITG *inputformat,ITG *nzs3);
+
+ITG plugin_main(double *ad,double *au,double *adb,double *aub,double *sigma,
+		double *b,ITG *icol,ITG *irow,ITG *neq,ITG *symmetryflag,
+		ITG *inputformat,ITG *nzs3);
+
+void plugin_mesh(ITG *nk,double *co,ITG *ne,ITG *kon,ITG *ipkon,char *lakon,
+		 ITG *nactdof,ITG *mi,ITG *neq,ITG *nmethod,ITG *iperturb,
+		 ITG *mcs,double *cs);
+
+ITG plugin_solve(double *b,ITG *neq);
+
 void precontact(ITG *ncont,ITG *ntie,char *tieset,ITG *nset,char *set,
         ITG *istartset,ITG *iendset,ITG *ialset,ITG *itietri,
         char *lakon,ITG *ipkon,ITG *kon,ITG *koncont,ITG *ne,

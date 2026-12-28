@@ -26,6 +26,7 @@ option(PARDISO "enable Pardiso solver" OFF)
 option(PASTIX "enable PaStiX solver" OFF)
 option(PASTIX4CALCULIX "enable forked PaStiX4CalculiX solver" OFF)
 option(MKL "use Intel OneAPI MKL (BLAS/LAPACK)" OFF)
+option(PLUGIN_EXAMPLES "build the example solver plugins" OFF)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
@@ -75,7 +76,7 @@ target_compile_definitions(ccx PUBLIC
   ARCH=${CMAKE_SYSTEM_NAME}
   MATRIXSTORAGE
 )
-target_link_libraries(ccx PUBLIC flags)
+target_link_libraries(ccx PUBLIC flags ${CMAKE_DL_LIBS})  # dlopen in solverplugin.c
 
 add_executable(CalculiX src/CalculiX.c)
 target_link_libraries(CalculiX PRIVATE ccx ${CCX_EXTRA_LIBS} ccx)  # ccx twice on link line so CCX_EXTRA_LIB can use any symbol from ccx
@@ -177,4 +178,15 @@ if(PASTIX OR PASTIX4CALCULIX)
   endif()
   target_link_libraries(ccx PUBLIC PASTIX::pastix)
   target_compile_definitions(ccx PUBLIC PASTIX)
+endif()
+
+# example solver plugins (see doc/solverplugin.md)
+if(PLUGIN_EXAMPLES)
+  foreach(_p direct iterative rigidbody)
+    add_library(ccx_${_p} MODULE "${CMAKE_CURRENT_SOURCE_DIR}/test/solverplugin/${_p}.c")
+    target_include_directories(ccx_${_p} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    if(NOT WIN32)
+      target_link_libraries(ccx_${_p} PRIVATE m)
+    endif()
+  endforeach()
 endif()

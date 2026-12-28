@@ -911,6 +911,8 @@ ITG pastix_solve_generic(double *x, ITG *neq,ITG *symmetryflag,ITG *nrhs){
 }
 
 ITG pastix_solve(double *x, ITG *neq,ITG *symmetryflag,ITG *nrhs){
+    if(plugin_solve(x,neq)) return 0;
+
     mode = BASIC;
     usage = MULTI_SOLVE;
     if( modePrev != mode ) pastix_set_globals(mode);	
@@ -1215,6 +1217,9 @@ void pastix_factor_main(double *ad, double *au, double *adb, double *aub,
 		ITG *neq, ITG *nzs, ITG *symmetryflag, ITG *inputformat,
 		ITG *jq, ITG *nzs3){
 
+        if(plugin_factor(ad,au,adb,aub,sigma,icol,irow,neq,symmetryflag,
+                         inputformat,nzs3)) return;
+
         mode = BASIC;
         usage = MULTI_SOLVE;
         pastix_factor_main_generic(ad, au, adb, aub, sigma, icol, irow, neq,
@@ -1254,6 +1259,9 @@ void pastix_main(double *ad, double *au, double *adb, double *aub,
 	 ITG *neq, ITG *nzs,ITG *symmetryflag,ITG *inputformat,
 	 ITG *jq, ITG *nzs3,ITG *nrhs){
 	 
+     if(plugin_main(ad,au,adb,aub,sigma,b,icol,irow,neq,symmetryflag,
+                    inputformat,nzs3)) return;
+
      mode = BASIC;
      pastix_main_generic(ad, au, adb, aub, sigma, b, icol, irow, neq,
                           nzs, symmetryflag, inputformat, jq, nzs3, nrhs);

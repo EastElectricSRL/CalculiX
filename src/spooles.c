@@ -456,6 +456,12 @@ DenseMtx *fsolve_MT(struct factorinfo *pfi, DenseMtx *mtxB)
 FILE *msgFile;
 struct factorinfo pfi;
 
+/* spooles calls spooles_factor. Both ask the solver plugin (solverplugin.c)
+   when they are called from outside. builtin=1: the plugin has already been
+   asked for this system and did not solve it, so do not ask again */
+
+static ITG builtin=0;
+
 void spooles_factor(double *ad, double *au,  double *adb, double *aub, 
              double *sigma,ITG *icol, ITG *irow, ITG *neq, ITG *nzs, 
 	     ITG *symmetryflag, ITG *inputformat, ITG *nzs3)
@@ -463,6 +469,11 @@ void spooles_factor(double *ad, double *au,  double *adb, double *aub,
 	int size = *neq;
 	int symmetryflagi4=*symmetryflag;
 	InpMtx *mtxA;
+
+	if(!builtin){
+	    if(plugin_factor(ad,au,adb,aub,sigma,icol,irow,neq,symmetryflag,
+			     inputformat,nzs3)) return;
+	}
 
 	if(symmetryflagi4==0){
 	    printf(" Factoring the system of equations using the symmetric spooles solver\n");
@@ -735,6 +746,8 @@ void spooles_solve(double *b, ITG *neq)
 	int size = *neq;
 	DenseMtx *mtxB,*mtxX;
 
+	if(plugin_solve(b,neq)) return;
+
 //	printf(" Solving the system of equations using the symmetric spooles solver\n");
 
 	{
@@ -781,6 +794,7 @@ void spooles_solve(double *b, ITG *neq)
 
 void spooles_cleanup()
 {
+	if(plugin_cleanup()) return;
         
   	FrontMtx_free(pfi.frontmtx);
 	IV_free(pfi.newToOldIV);
@@ -1150,6 +1164,9 @@ void spooles(double *ad, double *au, double *adb, double *aub, double *sigma,
              ITG *symmetryflag, ITG *inputformat, ITG *nzs3)
 {
 
+    if(plugin_main(ad,au,adb,aub,sigma,b,icol,irow,neq,symmetryflag,
+		   inputformat,nzs3)) return;
+
     if(*neq==0){
 	return;
     }else if(*neq==1){
@@ -1160,8 +1177,10 @@ void spooles(double *ad, double *au, double *adb, double *aub, double *sigma,
     /*    FORTRAN(spooles_write,(ad,au,adb,aub,sigma,b,icol,irow,neq,nzs,
 	  symmetryflag,inputformat,nzs3));*/
     
+  builtin=1;
   spooles_factor(ad,au,adb,aub,sigma,icol,irow,neq,nzs,symmetryflag,
 		 inputformat,nzs3);
+  builtin=0;
   
   spooles_solve(b,neq);
   
