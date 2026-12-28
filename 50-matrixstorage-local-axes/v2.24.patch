@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: east_electric <opensource@eastelectric.ro>
+Date: Tue, 29 Dec 2026 00:50:00 +0200
+Subject: [PATCH] SOLVER=MATRIXSTORAGE, GLOBAL=NO: mass matrix in local axes
+
+With *TRANSFORM and GLOBAL=NO matrixstorage() stores the matrices in the
+local axes of the nodes: block (i,j) becomes T_i*A_ij*T_j^T, T=1 for a node
+without local axes. The variable itrans has two uses: it says that there
+are local axes, and in the loop over the nodes it is the number of the axes
+of one node. After the stiffness matrix it belongs to the last node whose
+first displacement is an unknown. If this node has no local axes the mass
+matrix is stored in global axes and .dof is announced as global, without a
+message: the two matrices do not belong together.
+
+The first use gets its own variable, ilocal. Nothing changes if that last
+node has local axes, if no node has, or with GLOBAL=YES (default).
+
+No warranty.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+diff --git a/src/matrixstorage.c b/src/matrixstorage.c
+index 606e938..68b42d5 100644
+--- a/src/matrixstorage.c
++++ b/src/matrixstorage.c
+@@ -34,7 +34,7 @@ void matrixstorage(double *ad, double **aup, double *adb, double *aub,
+   ITG i,j,l,*irow=NULL,*ai=NULL,*aj=NULL,kflag=2,ndim,jref,kstart,klen,
+     npoint_,npoint,neq3,index,i3l,i3c,i3lo,i3co,idof,n,il,
+     ic,id,itrans,ndim2,*ipoindex=NULL,mt=mi[1]+1,*nactdofinv=NULL,
+-    *nodorig=NULL,inode,idir;
++    *nodorig=NULL,inode,idir,ilocal;
+   long long *ipoint=NULL,k;
+   double *au=NULL,*aa=NULL,*trans=NULL,*aa3=NULL,a[9];
+   FILE *f2,*f3,*f4;
+@@ -77,11 +77,15 @@ void matrixstorage(double *ad, double **aup, double *adb, double *aub,
+ 
+   ndim=*neq+*nzs;
+ 
+-  itrans=0;
++  /* ilocal=1: at least one node has local axes. The number of the axes of a
++     single node is itrans; it must not be used to select the storage: after
++     the loop over the nodes it belongs to the last node */
++
++  ilocal=0;
+   if(*ntrans!=0){
+     for(i=0;i<*nk;i++){
+       if(inotr[2*i]!=0){
+-        itrans=1;
++        ilocal=1;
+         break;
+       }
+     }
+@@ -89,7 +93,7 @@ void matrixstorage(double *ad, double **aup, double *adb, double *aub,
+ 
+   /* stiffness matrix */
+ 
+-  if((itrans==0)||(mei[0]==1)){
++  if((ilocal==0)||(mei[0]==1)){
+     
+     /* no transformation */
+ 
+@@ -334,7 +338,7 @@ void matrixstorage(double *ad, double **aup, double *adb, double *aub,
+       FORTRAN(stop,());
+     }
+       
+-    if((itrans==0)||(mei[0]==1)){
++    if((ilocal==0)||(mei[0]==1)){
+ 	  
+       /* no transformation */
+ 	  
+@@ -558,7 +562,7 @@ void matrixstorage(double *ad, double **aup, double *adb, double *aub,
+   strcpy2(fdof,jobnamec,132);
+   strcat(fdof,".dof");
+ 
+-  if((itrans==0)||(mei[0]==1)){
++  if((ilocal==0)||(mei[0]==1)){
+     printf(" Storing the node and global direction per entry (row or column)\n in the stiffness and mass matrices in the form node.direction in file %s \n\n",fdof);
+   }else{
+     printf(" Storing the node and local direction per entry (row or column)\n in the stiffness and mass matrices in the form node.direction in file %s \n\n",fdof);

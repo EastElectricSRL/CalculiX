@@ -20,7 +20,7 @@ I found this with the memory checker of gcc, in the test deck `beamb2.inp`. I fo
 
 The heads of the small decks also give the sums of the matrices by hand (for `ms_cyclic.inp` only their size); the files agree with them, with and without the patch.
 
-**Limits.** This patch changes only the memory. While reading the routine I saw another error, which it does not repair: with `*TRANSFORM` and `*FREQUENCY, SOLVER=MATRIXSTORAGE, GLOBAL=NO`, if some nodes have local axes but the last node of the mesh has none, the stiffness matrix is written in local axes and the mass matrix in global axes, without a message. None of the decks here shows it.
+**Limits.** This patch changes only the memory. While reading the routine I found another error: with local axes at some of the nodes and `GLOBAL=NO`, the mass matrix can be written in global axes. It is repaired in [patch 50](../50-matrixstorage-local-axes/README.md).
 
 **Tested.** Alone, on 2.24 (`57a4e71`) and master (`ca981bc`), Linux aarch64, PaStiX 6.4.0, with 1 and 4 threads: the seven decks above. All matrix files (`.sti`, `.mas`, `.str`, `.con`, `.dof`) and `.dat` files are identical with and without the patch. No deck writes `.sph` (transient heat transfer); that path I only read. These two are the only decks of the test suite with `MATRIXSTORAGE`, so I did not run the rest of the suite. The memory check ran on 2.24 with SPOOLES, 4-byte integers and 1 thread, together with patch 27; `matrixstorage.c` is the same file in master. Together with the other patches I only checked that it applies.
 
