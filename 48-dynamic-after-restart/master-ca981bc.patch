@@ -1,0 +1,249 @@
+From: east_electric <opensource@eastelectric.ro>
+Subject: [PATCH] *DYNAMIC after *RESTART, READ from a static step
+
+The restart file of a static step has fewer integration points per element
+(mi(1)) than the mass matrix for the initial accelerations of an implicit
+*DYNAMIC step needs: C3D8R 1 instead of 8, C3D20R 8 instead of 27, C3D4 1
+instead of 4. After a restart allocation.f took mi(1) from the file, and
+materialdata_me.f and e_c3d.f read the points of other elements or memory
+behind the fields.
+
+- restartshort.f reads the element labels, too, and returns the number of
+  points for a dynamic step (ipdyn)
+- restartread.f keeps the larger number of points; restartreadgp puts the
+  points of the file in their place
+
+Same kind of error as issue 358 by sandervdbroek, which is about decks
+without restart: https://github.com/Dhondtguido/CalculiX/issues/358
+
+No warranty.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+diff --git a/src/CalculiX.h b/src/CalculiX.h
+index b828199..4b2f920 100644
+--- a/src/CalculiX.h
++++ b/src/CalculiX.h
+@@ -4135,7 +4135,7 @@ void FORTRAN(restartshort,(ITG *nset,ITG *nload,ITG *nbody,ITG *nforc,
+ 			   ITG *mortar,ITG *ifacecount,ITG *nintpoint,
+ 			   ITG *infree,ITG *nef,ITG *mpcend,ITG *nheading_,
+ 			   ITG *network,ITG *nfc,ITG *ndc,ITG *iprestr,
+-			   ITG *ndmat_));
++			   ITG *ndmat_,ITG *ipdyn));
+ 
+ void FORTRAN(restartwrite,(ITG *istep,ITG *nset,ITG*nload,ITG *nforc,
+   ITG * nboun,ITG *nk,ITG *ne,ITG *nmpc,ITG *nalset,ITG *nmat,ITG *ntmat_,
+diff --git a/src/allocation.f b/src/allocation.f
+index 1cebbc5..0e4ffed 100644
+--- a/src/allocation.f
++++ b/src/allocation.f
+@@ -2035,13 +2035,12 @@ c            nmpc_=nmpc_+3
+      &         irestartstep,icntrl,ithermal,nener,nstate_,ntie_,
+      &         nslavs,nkon_,mcs,nprop_,mortar,ifacecount,nintpoint,
+      &         infree,nef,mpcend,nheading_,network,nfc_,ndc_,iprestr,
+-     &         ndmat_)
++     &         ndmat_,ipdyn)
+           irstrt(1)=-1
+           nbounold=nboun_
+           nforcold=nforc_
+           nloadold=nload_
+           nbodyold=nbody_
+-          ipdyn=mi(1)
+         else
+         endif
+         call getnewline(inpc,textpart,istat,n,key,iline,ipol,inl,
+diff --git a/src/readinput.c b/src/readinput.c
+index cfedb9c..7250689 100644
+--- a/src/readinput.c
++++ b/src/readinput.c
+@@ -42,7 +42,8 @@ void readinput(char *jobnamec,char **inpcp,ITG *nline,ITG *nset,
+     nbody,ncharmax=1000000,*ipoinpc=NULL,ichangefriction=0,nkon,
+     ifile,mcs,initialtemperature=0,nprop,mortar,ifacecount,
+     nintpoint,infree[4],iheading=0,ichangesurfacebehavior=0,
+-    nef,mpcend,nheading_,network,nfc,ndc,iprestr,ndmat; 
++    nef,mpcend,nheading_,network,nfc,ndc,iprestr,ndmat,
++    ipdyn;
+ 
+   /* initialization */
+ 
+@@ -402,7 +403,7 @@ void readinput(char *jobnamec,char **inpcp,ITG *nline,ITG *nset,
+ 	      &irestartstep,&icntrl,ithermal,&nener,&nstate,&ntie,
+ 	      &nslavs,&nkon,&mcs,&nprop,&mortar,&ifacecount,&nintpoint,
+ 	      infree,&nef,&mpcend,&nheading_,&network,&nfc,&ndc,&iprestr,
+-	      &ndmat));
++	      &ndmat,&ipdyn));
+             FORTRAN(keystart,(&ifreeinp,ipoinp,inp,"RESTART,READ",
+                               nline,&ikey));
+ 	  }
+diff --git a/src/restartread.f b/src/restartread.f
+index def8db6..224097a 100644
+--- a/src/restartread.f
++++ b/src/restartread.f
+@@ -67,7 +67,8 @@
+      &     nshcon(*),ncocon(*),ics(*),infree(*),i,ipos,ikdc(*),
+      &     nener,irestartstep,istat,iprestr,irstrt(*),
+      &     maxlenmpc,mcs,mpcend,ntie,ibody(*),nbody,nslavs,nef,
+-     &     ne2boun(*),memmpc_,network,nevdamp_,ndmat_,ndmcon(*)
++     &     ne2boun(*),memmpc_,network,nevdamp_,ndmat_,ndmcon(*),
++     &     mialloc,mifile
+ !     
+       real*8 co(*),xboun(*),coefmpc(*),xforc(*),xload(*),elcon(*),
+      &     rhcon(*),alcon(*),alzero(*),plicon(*),plkcon(*),orab(*),
+@@ -78,6 +79,11 @@
+      &     qaold(2),physcon(*),ctrl(*),cs(*),fmpc(*),xbody(*),coeffc(*),
+      &     xbodyold(*),prop(*),vel(*),velo(*),veloo(*),edc(*),xmodal(*),
+      &     dmcon(*),dam(*)
++!     
++!     number of integration points for which memory was allocated
++!     (cf. allocation.f); it may exceed the number in the file
++!     
++      mialloc=mi(1)
+ !     
+       ipos=index(jobnamec(1),char(0))
+       fnrstrt(1:ipos-1)=jobnamec(1)(1:ipos-1)
+@@ -217,6 +223,9 @@
+      &       nfc,ndc,ndmat_)
+ !     
+       enddo
++!     
++      mifile=mi(1)
++      mi(1)=max(mialloc,mifile)
+ !     
+ !     sets
+ !     
+@@ -294,7 +303,8 @@
+ !     
+ !     prestress
+ !     
+-      if(iprestr.gt.0) read(15) (prestr(i),i=1,6*mi(1)*ne)
++      if(iprestr.gt.0)
++     &     call restartreadgp(prestr,6,mifile,mi(1),ne)
+ !     
+ !     labels
+ !     
+@@ -451,20 +461,22 @@
+ !     
+ !     integration point variables
+ !     
+-      read(15)(sti(i),i=1,6*mi(1)*ne)
+-      read(15)(eme(i),i=1,6*mi(1)*ne)
++      call restartreadgp(sti,6,mifile,mi(1),ne)
++      call restartreadgp(eme,6,mifile,mi(1),ne)
+       if(nener.eq.1) then
+         if(mortar.ne.1) then
+-          read(15)(ener(i),i=1,2*mi(1)*(ne+nslavs))
++          call restartreadgp(ener,2,mifile,mi(1),ne+nslavs)
+         else
+-          read(15)(ener(i),i=1,2*mi(1)*ne)
++          call restartreadgp(ener,2,mifile,mi(1),ne)
+         endif
+       endif
+       if(nstate_.gt.0)then
+         if(mortar.ne.1) then
+-          read(15)(xstate(i),i=1,nstate_*mi(1)*(ne+nslavs))
++          call restartreadgp(xstate,nstate_,mifile,mi(1),
++     &         ne+nslavs)
+         else
+-          read(15)(xstate(i),i=1,nstate_*mi(1)*(ne+nintpoint))
++          call restartreadgp(xstate,nstate_,mifile,mi(1),
++     &         ne+nintpoint)
+         endif
+       endif
+ !     
+@@ -495,3 +507,20 @@
+      &     fnrstrt
+       call exit(201)
+       end
++!     
++!     reads one integration point field: the file has mifile points
++!     per element, the field mialloc>=mifile; the other points keep
++!     the zero from the allocation, as in a run without restart
++!     
++      subroutine restartreadgp(field,n,mifile,mialloc,ne)
++!     
++      implicit none
++!     
++      integer n,mifile,mialloc,ne,i,j,k
++!     
++      real*8 field(n,mialloc,*)
++!     
++      read(15)(((field(i,j,k),i=1,n),j=1,mifile),k=1,ne)
++!     
++      return
++      end
+diff --git a/src/restartshort.f b/src/restartshort.f
+index a06e32b..3ce052b 100644
+--- a/src/restartshort.f
++++ b/src/restartshort.f
+@@ -22,13 +22,14 @@
+      &     set,meminset,rmeminset,jobnamec,irestartstep,icntrl,ithermal,
+      &     nener,nstate_,ntie,nslavs,nkon,mcs,nprop,mortar,
+      &     ifacecount,nintpoint,infree,nef,mpcend,nheading_,network,
+-     &     nfc,ndc,iprestr,ndmat_)
++     &     nfc,ndc,iprestr,ndmat_,ipdyn)
+ !     
+ !     istartset := meminset
+ !     iendset := rmeminset
+ !     
+       implicit none
+ !     
++      character*8,dimension(:),allocatable::lakon
+       character*80 version
+       character*81 set(*)
+       character*132 fnrstrt,jobnamec(*)
+@@ -40,7 +41,7 @@
+      &     i,j,k,ipos,icntrl,nener,irestartstep,im0,im1,im2,mem,iact,
+      &     istat,nkon,nlabel,iplas,ithermal(*),nstate_,iprestr,
+      &     mcs,ntie,nbody,nslavs,ifacecount,iversion,nef,mpcend,
+-     &     maxlenmpc,nheading_,network,nfc,ndc,ndmat_
++     &     maxlenmpc,nheading_,network,nfc,ndc,ndmat_,ipdyn
+ !     
+       if(icntrl.eq.0) then
+ !     
+@@ -373,7 +374,13 @@
+               exit
+             endif
+           enddo
+-          if(k.gt.nset) cycle
++          if(k.gt.nset) then
++!     
++!     entry outside any set: skip its record
++!     
++            read(15)
++            cycle
++          endif
+         endif
+         mem=mem+1
+         im2=im1
+@@ -402,6 +409,31 @@
+       do k=1,nset
+         meminset(k)=-meminset(k)
+       enddo
++!     
++!     number of integration points needed by *DYNAMIC: for the initial
++!     accelerations C3D8R, C3D20R and C3D4 are fully integrated, cf.
++!     intscheme=1 in e_c3d.f; the file may have been written after a
++!     static step, i.e. with fewer points
++!     
++!     skipping heading, co, kon and ipkon
++!     
++      do i=1,4
++        read(15)
++      enddo
++      allocate(lakon(ne))
++      read(15)(lakon(i),i=1,ne)
++!     
++      ipdyn=mi(1)
++      do i=1,ne
++        if(lakon(i)(1:5).eq.'C3D8R') then
++          ipdyn=max(ipdyn,8)
++        elseif(lakon(i).eq.'C3D20R  ') then
++          ipdyn=max(ipdyn,27)
++        elseif(lakon(i)(1:4).eq.'C3D4') then
++          ipdyn=max(ipdyn,4)
++        endif
++      enddo
++      deallocate(lakon)
+ !     
+       close(15)
+ !     
