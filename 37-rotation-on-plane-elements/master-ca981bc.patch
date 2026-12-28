@@ -1,0 +1,59 @@
+Author of the change: oursland, https://github.com/Dhondtguido/CalculiX/pull/200
+Title: Rotations and moments in nodes of plane and axisymmetric elements (pull request 200)
+
+The defect was found and repaired by oursland:
+https://github.com/Dhondtguido/CalculiX/pull/200
+The changed lines are oursland's, without modification. I only checked them, wrote
+this text and made the small test decks. The patch does not depend on other
+patches and is the same for v2.24 and for master ca981bc.
+
+gen3dboun.f and gen3dforc.f generate a mean rotation MPC for a rotation or a
+moment. The loop bounds lstart, lend and linc are only set for shells and
+beams. For plane stress, plane strain and axisymmetric elements they are not
+defined. These elements have no rotations: a rotational SPC is now ignored
+with a warning, a moment is an error.
+
+No warranty.
+---
+diff --git a/src/gen3dboun.f b/src/gen3dboun.f
+index 3a34e34..3557304 100644
+--- a/src/gen3dboun.f
++++ b/src/gen3dboun.f
+@@ -602,6 +602,19 @@
+               lend=1
+               linc=-1
+               ialeatoric=1
++            else
++!
++!     plane stress, plane strain and axisymmetric elements
++!     have no rotational DOFs: there is nothing to constrain
++!
++              write(*,*) '*WARNING in gen3dboun: in node ',node
++              write(*,*) '         rotational DOF ',idir,' is'
++              write(*,*) '         constrained by a SPC; however,'
++              write(*,*) '         the elements to which this node'
++              write(*,*) '         belongs do not have rotational'
++              write(*,*) '         DOFs; the SPC is ignored'
++              write(*,*)
++              cycle
+             endif
+ !     
+ !     check for transformations
+diff --git a/src/gen3dforc.f b/src/gen3dforc.f
+index 2f8dae0..21399cf 100644
+--- a/src/gen3dforc.f
++++ b/src/gen3dforc.f
+@@ -633,6 +633,13 @@ c     vold(1,iexpnode)=alpha
+               lend=1
+               linc=-1
+               ialeatoric=1
++            else
++              write(*,*) '*ERROR in gen3dforc: in node ',node
++              write(*,*) '       a rotational DOF is loaded;'
++              write(*,*) '       however, the elements to which'
++              write(*,*) '       this node belongs do not have'
++              write(*,*) '       rotational DOFs'
++              call exit(201)
+             endif
+ !     
+ !     check for transformations

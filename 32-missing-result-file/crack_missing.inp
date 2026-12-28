@@ -1,0 +1,37 @@
+** *CRACK PROPAGATION with a result file which does not exist.
+** Right: ccx stops with an error message which names the file.
+**
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+11, 0., 0., 0.5
+12, 0.2, 0., 0.5
+13, 0., 0.2, 0.5
+14, 0.15, 0.15, 0.5
+*ELEMENT, TYPE=C3D8, ELSET=ESOLID
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*ELEMENT, TYPE=S3, ELSET=ECRACK
+2, 11, 12, 14
+3, 11, 14, 13
+*MATERIAL, NAME=STEEL
+*ELASTIC
+200000., 0.3
+*MATERIAL, NAME=CRACK
+*USER MATERIAL, CONSTANTS=8
+1.E-4, 772.86, 3.1, 10., 177.09, 10., 3162., 0.5
+0.
+*SOLID SECTION, ELSET=ESOLID, MATERIAL=STEEL
+*SHELL SECTION, ELSET=ECRACK, MATERIAL=STEEL
+0.01
+*STEP, INC=2
+*CRACK PROPAGATION, INPUT=no_such_file.frd, MATERIAL=CRACK, LENGTH=CUMULATIVE
+0.05, 10.
+*NODE FILE
+KEQ
+*END STEP

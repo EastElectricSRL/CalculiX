@@ -1,0 +1,45 @@
+Author of the change: sandervdbroek, https://github.com/Dhondtguido/CalculiX/pull/236
+Title: *SHELL SECTION, COMPOSITE: layer without orientation
+ (pull request 236 by sandervdbroek)
+
+This change is the work of sandervdbroek, not mine:
+https://github.com/Dhondtguido/CalculiX/pull/236
+(issue 220: https://github.com/Dhondtguido/CalculiX/issues/220)
+
+Such a layer took the orientation of the layer before it. It now takes the
+orientation of the section, as the manual says.
+
+For v2.24 (57a4e71) and master (ca981bc); the file is the same in both.
+
+No warranty.
+---
+diff --git a/src/shellsections.f b/src/shellsections.f
+index 5dd1480b02c3af97c8a5941ac1668ed9e15117be..8e13ac10eb91ea54de1b51fad3221de91a15c880 100644
+--- a/src/shellsections.f
++++ b/src/shellsections.f
+@@ -37,7 +37,8 @@
+      &     ielorien(mi(3),*),kon(*),ipkon(*),indexe,irstrt(*),nset,nmat,
+      &     norien,nlayer,iset,icomposite,nelcon(2,*),ier,numnod,id,
+      &     istep,istat,n,key,i,j,k,l,imaterial,iorientation,ipos,
+-     &     iline,ipol,inl,ipoinp(2,*),inp(3,*),iaxial,ipoinpc(0:*)
++     &     iline,ipol,inl,ipoinp(2,*),inp(3,*),iaxial,ipoinpc(0:*),
++     &     iorientation0
+ !     
+       real*8 thicke(mi(3),*),thickness,offset(2,*),offset1
+ !     
+@@ -265,6 +266,7 @@ c              offset(1,k)=offset1
+         endif
+ !     
+         nlayer=0
++        iorientation0=iorientation
+         do
+           read(textpart(1)(1:20),'(f20.0)',iostat=istat) thickness
+           if(istat.gt.0) then
+@@ -314,6 +316,7 @@ c              offset(1,k)=offset1
+ !     if no orientation is specified, the global orientation defined
+ !     by the ORIENTATION parameter, if any, will be used
+ !     
++          iorientation=iorientation0
+           read(textpart(4)(1:80),'(a80)',iostat=istat) orientation
+ !     
+           if(orientation(1:1).ne.' ') then

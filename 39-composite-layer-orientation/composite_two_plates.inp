@@ -1,0 +1,82 @@
+** Composite shells with layers without an orientation, strain 5.E-4 in x.
+** Plate A, 40 x 25, two S6: the section has no orientation, so these
+** layers have their fibres in x. Layers 90 / - / - / 90.
+** Plate B, 60 x 20, one S8R: the section is turned by 60 degrees, so these
+** layers are, too. Layers 0 / - / 90 / - / 0; all nodes are held.
+** By hand (laminate theory, Poisson's ratios 0), stiffness in x:
+**   fibres 0: E1 = 140000, fibres 90: E2 = 9000, fibres 60:
+**   E1/16 + 9*E2/16 + 3*G12/4 = 17562.5
+**   force A = 5.E-4*25*(0.5*9000 + 1.0*140000) = 1806.25
+**   force B = 5.E-4*20*(0.4*140000 + 0.8*17562.5 + 0.3*9000) = 727.5
+** ccx 2.24: these layers take the orientation of the layer before;
+** force A = 5.E-4*25*1.5*9000 = 168.75, force B is wrong, too.
+*NODE, NSET=PA
+101, 0., 0., 0.
+102, 20., 0., 0.
+103, 40., 0., 0.
+104, 0., 12.5, 0.
+105, 20., 12.5, 0.
+106, 40., 12.5, 0.
+107, 0., 25., 0.
+108, 20., 25., 0.
+109, 40., 25., 0.
+*NODE, NSET=PB
+201, 0., 50., 0.
+202, 30., 50., 0.
+203, 60., 50., 0.
+204, 60., 60., 0.
+205, 60., 70., 0.
+206, 30., 70., 0.
+207, 0., 70., 0.
+208, 0., 60., 0.
+*ELEMENT, TYPE=S6, ELSET=PLATEA
+11, 101, 103, 109, 102, 106, 105
+12, 101, 109, 107, 105, 108, 104
+*ELEMENT, TYPE=S8R, ELSET=PLATEB
+21, 201, 203, 205, 207, 202, 204, 206, 208
+*MATERIAL, NAME=CARBON
+*ELASTIC, TYPE=ENGINEERING CONSTANTS
+140000., 9000., 9000., 0., 0., 0., 5000., 5000.,
+3000.
+*ORIENTATION, NAME=FIB0
+1., 0., 0., 0., 1., 0.
+*ORIENTATION, NAME=FIB90
+0., 1., 0., -1., 0., 0.
+*ORIENTATION, NAME=FIB60
+0.5, 0.866025403784, 0., -0.866025403784, 0.5, 0.
+*SHELL SECTION, ELSET=PLATEA, COMPOSITE
+0.25, , CARBON, FIB90
+0.5, , CARBON
+0.5, , CARBON
+0.25, , CARBON, FIB90
+*SHELL SECTION, ELSET=PLATEB, COMPOSITE, ORIENTATION=FIB60
+0.2, , CARBON, FIB0
+0.4, , CARBON
+0.3, , CARBON, FIB90
+0.4, , CARBON
+0.2, , CARBON, FIB0
+*NSET, NSET=PULLA
+103, 106, 109
+*NSET, NSET=PULLB
+203, 204, 205
+*BOUNDARY
+PA, 3, 3
+101, 1, 2
+104, 1, 1
+107, 1, 1
+PB, 2, 3
+201, 1, 1
+207, 1, 1
+208, 1, 1
+*STEP
+*STATIC
+*BOUNDARY
+PULLA, 1, 1, 0.02
+PULLB, 1, 1, 0.03
+202, 1, 1, 0.015
+206, 1, 1, 0.015
+*NODE PRINT, NSET=PULLA, TOTALS=ONLY
+RF
+*NODE PRINT, NSET=PULLB, TOTALS=ONLY
+RF
+*END STEP

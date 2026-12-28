@@ -1,0 +1,51 @@
+** User elements U1 (beam) in one model with ordinary beams B31.
+** The two parts are not connected. By hand:
+** U1, two elements, simply supported, length 600, force 70 at midspan:
+**   u3 = P*L^3/(48*E*I) = 70*600^3/(48*70000*15000) = 0.3      (node 12)
+** B31, clamped at both ends, length 900, axial force 54000 at x = 300:
+**   u1 = F*a*b/(E*A*L) = 54000*300*600/(210000*240*900) = 0.2142857
+**   (node 22), and half of it in the middle of the longer part (node 23)
+** ccx 2.24 stops: "first thickness in node 1 of element 8 is zero".
+*NODE
+11, 0., 400., 0.
+12, 300., 400., 0.
+13, 600., 400., 0.
+21, 0., 0., 0.
+22, 300., 0., 0.
+23, 600., 0., 0.
+24, 900., 0., 0.
+*USER ELEMENT, TYPE=U1, NODES=2, INTEGRATION POINTS=2, MAXDOF=6
+*ELEMENT, TYPE=U1, ELSET=GIRDER
+8, 11, 12
+9, 12, 13
+*ELEMENT, TYPE=B31, ELSET=TIE
+5, 21, 22
+6, 22, 23
+7, 23, 24
+*MATERIAL, NAME=ALU
+*ELASTIC
+70000., 0.
+*MATERIAL, NAME=STEEL
+*ELASTIC
+210000., 0.
+*BEAM SECTION, ELSET=GIRDER, MATERIAL=ALU, SECTION=GENERAL
+300., 15000., 0., 15000., 20000.
+0., 1., 0.
+*BEAM SECTION, ELSET=TIE, MATERIAL=STEEL, SECTION=RECT
+12., 20.
+0., 1., 0.
+*NSET, NSET=OUT
+12, 22, 23
+*BOUNDARY
+11, 1, 4
+13, 2, 4
+21, 1, 6
+24, 1, 6
+*STEP
+*STATIC
+*CLOAD
+12, 3, 70.
+22, 1, 54000.
+*NODE PRINT, NSET=OUT
+U
+*END STEP

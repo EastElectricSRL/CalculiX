@@ -1,0 +1,72 @@
+** Shell, plane and beam elements with an initial temperature.
+** All elements are held in their long direction; E=1000, alpha=0.001.
+** Steps 1 and 2: no *TEMPERATURE, so the temperature stays 50 and
+**   every stress is zero.
+** Step 3: the shell is heated to 60: S11 = S22 = 0 except
+**   S11 = -E*alpha*10 = -10 in the shell; plane and beam stay at zero.
+** ccx 2.24: from step 2 on the temperature is 1.2357, stress 48.764.
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+11, 3., 0., 0.
+12, 4., 0., 0.
+13, 4., 1., 0.
+14, 3., 1., 0.
+21, 6., 0., 0.
+22, 6., 0., 1.
+*ELEMENT, TYPE=S4, ELSET=ESHELL
+1, 1, 2, 3, 4
+*ELEMENT, TYPE=CPS4, ELSET=EPLANE
+11, 11, 12, 13, 14
+*ELEMENT, TYPE=B31, ELSET=EBEAM
+21, 21, 22
+*ELSET, ELSET=EALL
+ESHELL, EPLANE, EBEAM
+*NSET, NSET=NSHELL
+1, 2, 3, 4
+*MATERIAL, NAME=M
+*ELASTIC
+1000., 0.
+*EXPANSION
+1.E-3
+*SHELL SECTION, ELSET=ESHELL, MATERIAL=M
+0.1
+*SOLID SECTION, ELSET=EPLANE, MATERIAL=M
+0.1
+*BEAM SECTION, ELSET=EBEAM, MATERIAL=M, SECTION=RECT
+0.1, 0.1
+1., 0., 0.
+*BOUNDARY
+1, 1, 6
+2, 1, 6
+3, 1, 1
+3, 3, 6
+4, 1, 1
+4, 3, 6
+11, 1, 2
+12, 1, 2
+13, 1, 1
+14, 1, 1
+21, 1, 6
+22, 1, 6
+*INITIAL CONDITIONS, TYPE=TEMPERATURE
+NALL, 50.
+*STEP
+*STATIC
+*EL PRINT, ELSET=EALL
+S
+*END STEP
+*STEP
+*STATIC
+*EL PRINT, ELSET=EALL
+S
+*END STEP
+*STEP
+*STATIC
+*TEMPERATURE
+NSHELL, 60.
+*EL PRINT, ELSET=EALL
+S
+*END STEP

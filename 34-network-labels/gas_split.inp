@@ -1,0 +1,75 @@
+** air, one orifice, a split and two orifices; the network elements have the numbers 2 to 9, element 1 is a solid
+** by hand (flow through an orifice, kappa=1005/(1005-287)=1.39972, T=300, A=1E-4):
+** element 3: 6.17314E-2 for the pressures 3.0E5 and 2.255221E5; element 5: 1.06388E-2 for 2.222164E5 and 2.2E5
+** element 8 (choked): 5.10926E-2 for 2.189623E5; the last two add up to the first
+*NODE, NSET=N
+1, 1, 0, 0
+2, 2, 0, 0
+3, 3, 0, 0
+4, 4, 0, 0
+5, 5, -1, 0
+6, 6, -2, 0
+7, 7, -2, 0
+8, 8, -2, 0
+9, 9, -2, 0
+10, 5, 1, 0
+11, 6, 2, 0
+12, 7, 2, 0
+13, 8, 2, 0
+14, 9, 2, 0
+*NODE, NSET=NS
+21, 0, 5, 0
+22, 1, 5, 0
+23, 1, 6, 0
+24, 0, 6, 0
+25, 0, 5, 1
+26, 1, 5, 1
+27, 1, 6, 1
+28, 0, 6, 1
+*ELEMENT, TYPE=C3D8, ELSET=SOLID
+1, 21, 22, 23, 24, 25, 26, 27, 28
+*ELEMENT, TYPE=D, ELSET=INOUT
+2, 0, 1, 2
+6, 8, 9, 0
+9, 13, 14, 0
+*ELEMENT, TYPE=D, ELSET=ORI
+3, 2, 3, 4
+5, 6, 7, 8
+8, 11, 12, 13
+*ELEMENT, TYPE=D, ELSET=BRA
+4, 4, 5, 6
+7, 4, 10, 11
+*MATERIAL, NAME=AIR
+*FLUID CONSTANTS
+1005., 1.85E-5, 300.
+*SPECIFIC GAS CONSTANT
+287.
+*MATERIAL, NAME=STEEL
+*CONDUCTIVITY
+50.
+*SOLID SECTION, ELSET=SOLID, MATERIAL=STEEL
+*FLUID SECTION, ELSET=INOUT, TYPE=INOUT, MATERIAL=AIR
+*FLUID SECTION, ELSET=ORI, TYPE=ORIFICE, MATERIAL=AIR
+1.E-4, 0.0113
+*FLUID SECTION, ELSET=BRA, TYPE=BRANCH SPLIT GE, MATERIAL=AIR
+3, 4, 7, 4.E-4, 2.E-4, 2.E-4, 45, 45,
+0, 0, 0
+*INITIAL CONDITIONS, TYPE=TOTAL PRESSURE
+4, 2.8E5
+*BOUNDARY
+2, 0, 0, 300.
+4, 0, 0, 300.
+6, 0, 0, 300.
+8, 0, 0, 300.
+11, 0, 0, 300.
+13, 0, 0, 300.
+NS, 0, 0, 300.
+2, 2, 2, 3.E5
+8, 2, 2, 2.2E5
+13, 2, 2, 1.E5
+*STEP, INC=100
+*HEAT TRANSFER, STEADY STATE
+1., 1.
+*NODE PRINT, NSET=N
+U
+*END STEP

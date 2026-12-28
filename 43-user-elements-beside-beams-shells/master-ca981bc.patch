@@ -1,0 +1,27 @@
+Author of the change: brunopostle, https://github.com/Dhondtguido/CalculiX/pull/348
+Title: user elements beside beams and shells (#348)
+
+Cause and first proposal by brunopostle, issue 170, corrected in pull request 348:
+https://github.com/Dhondtguido/CalculiX/issues/170
+https://github.com/Dhondtguido/CalculiX/pull/348
+The change is theirs, taken without any modification.
+
+gen3delem.f took user elements for beams or shells and asked for a
+thickness. Not complete: with a common node of a user element and a beam the
+job now ends with wrong displacements instead of an error. Apply
+addition.patch as well (README.md).
+
+No warranty.
+---
+diff --git a/src/gen3delem.f b/src/gen3delem.f
+index b30a180..f422aa4 100644
+--- a/src/gen3delem.f
++++ b/src/gen3delem.f
+@@ -119,6 +119,7 @@
+           if(ipkon(i).lt.0) cycle
+           if((lakon(i)(1:2).ne.'C3').and.(lakon(i)(1:1).ne.'D').and.
+      &         (lakon(i)(1:1).ne.'G').and.(lakon(i)(1:1).ne.'E').and.
++     &         (lakon(i)(1:1).ne.'U').and.
+      &         (lakon(i)(1:4).ne.'MASS')) then
+ !     
+ !     number of nodes belonging to the element

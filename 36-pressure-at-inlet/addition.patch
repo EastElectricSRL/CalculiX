@@ -1,0 +1,33 @@
+From: east_electric <opensource@eastelectric.ro>
+Subject: [PATCH] Initial pressure if the pressure at the end of a branch is not known
+
+Needs pull request 199 by oursland (v2.24.patch or master-ca981bc.patch).
+This addition is mine, not part of that request.
+preinitialnet.f distributes the pressure over a branch with the ratio of the
+pressures at its two ends. If one of them is not known yet (0), the ratio is
+infinite or zero and the whole branch, including a prescribed pressure, became
+NaN or zero. Now the small slope of 1 percent in flow direction is kept.
+
+For v2.24 (57a4e71) and master (ca981bc). No warranty.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+--- a/src/preinitialnet.f
++++ b/src/preinitialnet.f
+@@ -423,7 +423,15 @@
+                         nelem=nelemnei
+                      enddo
+ !
+-                     if(ierr.eq.0) then
++                     if((ierr.eq.0).and.((v(2,noderef).eq.0.d0).or.
++     &                    (v(2,node).eq.0.d0))) then
++!
++!                       the pressure at one end of the branch is not
++!                       known yet: no pressure ratio can be determined,
++!                       the small slope is kept
++!
++                        ierror=0
++                     elseif(ierr.eq.0) then
+ !
+ !                       determining the required pressure ratio over the
+ !                       non-vortex elements from the pressure at the ends of

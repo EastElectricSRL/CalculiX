@@ -1,0 +1,42 @@
+Author of the change: sandervdbroek, https://github.com/Dhondtguido/CalculiX/pull/237
+Title: *ORIENTATION with *DISTRIBUTION: additional rotation angle
+ (pull request 237 by sandervdbroek)
+
+This change is the work of sandervdbroek, not mine:
+https://github.com/Dhondtguido/CalculiX/pull/237
+(issue 218: https://github.com/Dhondtguido/CalculiX/issues/218)
+
+The angle was converted from degrees to radians again for every line of the
+distribution. It is now converted once.
+
+For v2.24 (57a4e71) and master (ca981bc); the file is the same in both.
+
+No warranty.
+---
+diff --git a/src/orientations.f b/src/orientations.f
+index 80e7c57c28611d4d7a47bb4527ac0784fe5e96c0..4257947e0d23247415a96e7b99a749b4262e9d41 100644
+--- a/src/orientations.f
++++ b/src/orientations.f
+@@ -191,6 +191,13 @@
+ !
+ !        distribution
+ !
++!        the angle is converted into radians once, since it is used
++!        for all lines of the distribution
++!
++         if(iaxis.ne.0) then
++            pi=4.d0*datan(1.d0)
++            angle=angle*pi/180.d0
++         endif
+          idis=0
+          do iorien=1,norien
+             if(orname(iorien).eq.distname) then
+@@ -222,8 +229,6 @@
+ !     
+ !     rotation matrix
+ !     
+-                  pi=4.d0*datan(1.d0)
+-                  angle=angle*pi/180.d0
+                   dc=dcos(angle)
+                   ds=dsin(angle)
+                   c(1,1)=dc+(1.d0-dc)*p(1)*p(1)

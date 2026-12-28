@@ -1,0 +1,43 @@
+** Counterpart of temp_missing.inp: the file is there (run temp_make.inp
+** first). Must give the same before and after the patch.
+** By hand: u1 at x=1 is 1.2E-5 * (120-20) * 1 = 1.2E-3.
+**
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+*ELEMENT, TYPE=C3D8, ELSET=EALL
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*NSET, NSET=XLOW
+1, 4, 5, 8
+*NSET, NSET=XHIGH
+2, 3, 6, 7
+*NSET, NSET=YLOW
+1, 2, 5, 6
+*NSET, NSET=ZLOW
+1, 2, 3, 4
+*MATERIAL, NAME=STEEL
+*ELASTIC
+200000., 0.3
+*EXPANSION, ZERO=20.
+1.2E-5
+*CONDUCTIVITY
+50.
+*SOLID SECTION, ELSET=EALL, MATERIAL=STEEL
+*INITIAL CONDITIONS, TYPE=TEMPERATURE
+NALL, 20.
+*BOUNDARY
+XLOW, 1, 1
+YLOW, 2, 2
+ZLOW, 3, 3
+*STEP
+*STATIC
+*TEMPERATURE, FILE=temp_make.frd, BSTEP=1
+*NODE PRINT, NSET=XHIGH
+NT, U
+*END STEP

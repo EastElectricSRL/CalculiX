@@ -1,0 +1,13 @@
+Nodal values of SDV in the .frd file, in every SDV block of every deck:
+
+y            0     1     2     3.5   5
+SDV1         3     3     5.5   8     8
+SDV2         -4    2     8     17    26
+
+Largest deviation in ccx: 4e-5 of the largest value of the component
+(rounded table of extrapolate.f).
+
+Number of SDV blocks: sdv_static 1, sdv_substructure 1, sdv_frequency 4,
+sdv_buckle 3, sdv_steady 6, sdv_steady_periodic 12.
+sdv_static: u2 = 0.004 in the nodes at y = 5 (.dat).
+Without the patch: segmentation fault (2.22, 2.24, master).

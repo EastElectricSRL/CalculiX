@@ -1,0 +1,50 @@
+Author of the change: oursland, https://github.com/Dhondtguido/CalculiX/pull/196
+Title: Generic elements in the check for homogeneous networks (pull request 196)
+
+The defect was found and repaired by oursland:
+https://github.com/Dhondtguido/CalculiX/pull/196
+The changed lines are oursland's, without modification. I only checked them, wrote
+this text and made the small test decks. The patch does not depend on other
+patches and is the same for v2.24 and for master ca981bc.
+
+checkforhomnet.f follows a network through the field inoeln. Since 2.24 this
+field also contains the generic network elements (no TYPE on *FLUID SECTION),
+but ieg and itg do not. The generic elements were reported as wrong type,
+their nodes were not found in itg, and they were not activated again. Now
+elements which are not in ieg are skipped.
+
+No warranty.
+---
+diff --git a/src/checkforhomnet.f b/src/checkforhomnet.f
+index eca6b08..91a8f71 100644
+--- a/src/checkforhomnet.f
++++ b/src/checkforhomnet.f
+@@ -24,7 +24,7 @@
+ !     
+       implicit none
+ !     
+-      logical gas,liquid,channel,negative,untreated
++      logical gas,liquid,channel,negative,untreated,flowelem
+ !     
+       character*8 lakon(*)
+ !     
+@@ -120,7 +120,18 @@
+               index=iponoeln(node)
+               do
+                 nelem=inoeln(1,index)
+-                if(ipkon(nelem).lt.-1) then
++!
++!     skip elements which were already treated, and elements which
++!     are no flow elements (not in ieg), such as generic D-elements:
++!     inoeln contains all D-elements, but only flow elements belong
++!     to a branch, and only their nodes are in itg
++!
++                call nident(ieg,nelem,nflow,id)
++                flowelem=.false.
++                if(id.gt.0) then
++                  if(ieg(id).eq.nelem) flowelem=.true.
++                endif
++                if((ipkon(nelem).lt.-1).or.(.not.flowelem)) then
+                   index=inoeln(2,index)
+                   if(index.eq.0) then
+                     exit loop2

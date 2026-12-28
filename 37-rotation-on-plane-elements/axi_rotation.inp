@@ -1,0 +1,25 @@
+** one axisymmetric element between r=1 and r=2, axial tension; the nodes at the bottom are also held in the rotations
+** by hand: axial stress 3.1831, displacement of nodes 3 and 4 in y: 3.1831E-3 (Poisson ratio 0, E=1000, length 1)
+*NODE, NSET=N
+1, 1, 0, 0
+2, 2, 0, 0
+3, 2, 1, 0
+4, 1, 1, 0
+*ELEMENT, TYPE=CAX4, ELSET=E
+1, 1, 2, 3, 4
+*MATERIAL, NAME=M
+*ELASTIC
+1000, 0.
+*SOLID SECTION, ELSET=E, MATERIAL=M
+*BOUNDARY
+1, 2, 6
+2, 2, 6
+*STEP
+*STATIC
+*DLOAD
+E, P3, -3.1830989
+*NODE PRINT, NSET=N
+U
+*EL PRINT, ELSET=E
+S
+*END STEP

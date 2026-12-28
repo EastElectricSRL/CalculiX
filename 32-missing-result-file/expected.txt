@@ -1,0 +1,9 @@
+temp_missing, global_missing, crack_missing: exit code 201 and
+  *ERROR in utempread (getglobalresults, getuncrackedresults): the frd-file
+  "no_such_file.frd" could not be read
+Without the patch (2.22, 2.24, master): temp_missing ends as usual,
+u = 1.2E-5*(1.2357-20) = -2.251715E-04; the other two: exit code 16,
+"*ERROR in u_calloc: error allocating memory".
+
+temp_read (after temp_make), with and without the patch:
+u1 of nodes 2 3 6 7 = 1.200000E-03, temperature 120.

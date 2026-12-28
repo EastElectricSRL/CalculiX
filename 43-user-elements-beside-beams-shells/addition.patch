@@ -1,0 +1,45 @@
+From: east_electric <opensource@eastelectric.ro>
+Subject: [PATCH] Stop if a user element and a 1D or 2D element have a common node
+
+Needs pull request 348 by brunopostle (v2.24.patch or
+master-ca981bc.patch). This addition is mine, not part of that request.
+Beams, shells and plane elements are expanded and get new nodes.
+gen3dconnect.f ties these to the old nodes of solid, spring and mass
+elements, but not of user elements. With a common node the two parts were
+not connected and the job ended without a message. Before pull request 348
+such a model stopped with "first thickness is zero". Now ccx stops and names
+the node and the user element.
+
+For v2.24 (57a4e71) and master (ca981bc). No warranty.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+--- a/src/gen3delem.f
++++ b/src/gen3delem.f
+@@ -210,6 +210,26 @@
+           endif
+         enddo
+ !     
++!     user elements are not expanded, and gen3dconnect.f does not
++!     connect them to the expanded elements: a common node would
++!     not hold the two together
++!     
++        do i=1,ne
++          if(ipkon(i).lt.0) cycle
++          if(lakon(i)(1:1).ne.'U') cycle
++          numnod=ichar(lakon(i)(8:8))
++          do j=1,numnod
++            node=kon(ipkon(i)+j)
++            if(iponoel2d(node).eq.0) cycle
++            write(*,*) '*ERROR in gen3delem: node',node
++            write(*,*) '       belongs to user element',i
++            write(*,*) '       and to a 1D or 2D element. They'
++            write(*,*) '       cannot have common nodes: use'
++            write(*,*) '       separate nodes and *EQUATION'
++            call exit(201)
++          enddo
++        enddo
++!     
+ !     creating a flag to indicate that there is at least one
+ !     plane stress, plane strain or axisymmetric element
+ !     

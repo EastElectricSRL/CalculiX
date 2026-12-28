@@ -1,0 +1,34 @@
+Author of the change: sandervdbroek, https://github.com/Dhondtguido/CalculiX/pull/270
+Title: initial temperature of 1D and 2D elements without *TEMPERATURE
+ (pull request 270 by sandervdbroek)
+
+This change is the work of sandervdbroek, not mine:
+https://github.com/Dhondtguido/CalculiX/pull/270
+(issue 251: https://github.com/Dhondtguido/CalculiX/issues/251)
+
+The marker 1.2357 for "no temperature given" was copied to the expanded
+nodes as a temperature. Nodes with the marker are now skipped.
+
+For v2.24 (57a4e71) and master (ca981bc); the file is the same in both.
+
+No warranty.
+---
+diff --git a/src/gen3dtemp.f b/src/gen3dtemp.f
+index 46838ced542556bb3e2d1cdf115df76a0caae944..f176b87ede332833b2bc72dab4d4294aaa2b775b 100644
+--- a/src/gen3dtemp.f
++++ b/src/gen3dtemp.f
+@@ -192,6 +192,14 @@
+ !     
+       if(ithermal(1).eq.1) then
+         do i=1,iponoel2dmax
++!
++!         no temperature was defined in node i (t1 still holds the
++!         marker set in CalculiX.c): the expanded nodes keep their
++!         values; in the first step checktemp.f replaces the marker
++!         in the nodes of the elements by their initial values
++!         (temperatures from the input deck)
++!
++          if(dabs(t1(i)-1.2357111319d0).lt.1.d-10) cycle
+           index=iponoel2d(i)
+           do
+             if(index.eq.0) exit

@@ -1,0 +1,107 @@
+From: east_electric <opensource@eastelectric.ro>
+Subject: [PATCH] SDV on *EL FILE in frequency, buckling and steady state steps
+
+Extension by east_electric of pull request 234 by sandervdbroek
+(https://github.com/Dhondtguido/CalculiX/pull/234); not part of that request.
+
+The same field is missing in arpack.c, arpackbu.c and steadystate.c. A new
+request for SDV is refused in *FREQUENCY and *BUCKLE (noelfiles.f), but a
+request from an earlier step stays active. The same two lines are added
+where enern is allocated and freed.
+
+For v2.24 (57a4e71) and master (ca981bc). No warranty.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+diff --git a/src/arpack.c b/src/arpack.c
+index 768ccb8..7ce4ef3 100644
+--- a/src/arpack.c
++++ b/src/arpack.c
+@@ -1035,6 +1035,7 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
+   if(strcmp1(&filab[261],"E   ")==0) NNEW(een,double,6**nk);
+   if(strcmp1(&filab[2697],"ME  ")==0) NNEW(emn,double,6**nk);
+   if(strcmp1(&filab[522],"ENER")==0) NNEW(enern,double,*nk);
++  if(strcmp1(&filab[609],"SDV ")==0) NNEW(xstaten,double,*nstate_**nk);
+   if(strcmp1(&filab[2175],"CONT")==0) NNEW(cdn,double,6**nk);
+ 
+   /* initial stresses should not be added to the modal
+@@ -1303,6 +1304,7 @@ void arpack(double *co, ITG *nk, ITG **konp, ITG **ipkonp, char **lakonp,
+   if(strcmp1(&filab[261],"E   ")==0) SFREE(een);
+   if(strcmp1(&filab[2697],"ME  ")==0) SFREE(emn);
+   if(strcmp1(&filab[522],"ENER")==0) SFREE(enern);
++  if(strcmp1(&filab[609],"SDV ")==0) SFREE(xstaten);
+   if(strcmp1(&filab[2175],"CONT")==0) SFREE(cdn);
+ 
+   if(*iperturb!=0){
+diff --git a/src/arpackbu.c b/src/arpackbu.c
+index 661b26a..ae69bcf 100644
+--- a/src/arpackbu.c
++++ b/src/arpackbu.c
+@@ -359,6 +359,7 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
+   if(strcmp1(&filab[261],"E   ")==0) NNEW(een,double,6**nk);
+   if(strcmp1(&filab[2697],"ME  ")==0) NNEW(emn,double,6**nk);
+   if(strcmp1(&filab[522],"ENER")==0) NNEW(enern,double,*nk);
++  if(strcmp1(&filab[609],"SDV ")==0) NNEW(xstaten,double,*nstate_**nk);
+ 
+   NNEW(vini,double,mt**nk);
+   NNEW(eei,double,6*mi[0]**ne);
+@@ -438,6 +439,7 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
+   if(strcmp1(&filab[261],"E   ")==0) SFREE(een);
+   if(strcmp1(&filab[2697],"ME  ")==0) SFREE(emn);
+   if(strcmp1(&filab[522],"ENER")==0) SFREE(enern);
++  if(strcmp1(&filab[609],"SDV ")==0) SFREE(xstaten);
+ 
+   /* in buckling mode stx and sti are kept */
+ 
+@@ -773,6 +775,7 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
+   if(strcmp1(&filab[261],"E   ")==0) NNEW(een,double,6**nk);
+   if(strcmp1(&filab[2697],"ME  ")==0) NNEW(emn,double,6**nk);
+   if(strcmp1(&filab[522],"ENER")==0) NNEW(enern,double,*nk);
++  if(strcmp1(&filab[609],"SDV ")==0) NNEW(xstaten,double,*nstate_**nk);
+ 
+   lfin=0;
+   for(j=0;j<nev;++j){
+@@ -859,6 +862,7 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
+   if(strcmp1(&filab[261],"E   ")==0) SFREE(een);
+   if(strcmp1(&filab[2697],"ME  ")==0) SFREE(emn);
+   if(strcmp1(&filab[522],"ENER")==0) SFREE(enern);
++  if(strcmp1(&filab[609],"SDV ")==0) SFREE(xstaten);
+ 
+   SFREE(iponoel);
+   
+diff --git a/src/steadystate.c b/src/steadystate.c
+index 6840afd..16e98b2 100644
+--- a/src/steadystate.c
++++ b/src/steadystate.c
+@@ -888,6 +888,7 @@ void steadystate(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG
+ 	  
+       if(strcmp1(&filab[261],"E   ")==0) NNEW(een,double,6**nk);
+       if(strcmp1(&filab[522],"ENER")==0) NNEW(enern,double,*nk);
++      if(strcmp1(&filab[609],"SDV ")==0) NNEW(xstaten,double,*nstate_**nk);
+       if(strcmp1(&filab[2697],"ME  ")==0) NNEW(emn,double,6**nk);
+ 	  
+       if(*nener==1){
+@@ -2381,6 +2382,7 @@ void steadystate(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG
+ 	  
+       if(strcmp1(&filab[261],"E   ")==0) SFREE(een);
+       if(strcmp1(&filab[522],"ENER")==0) SFREE(enern);
++      if(strcmp1(&filab[609],"SDV ")==0) SFREE(xstaten);
+       if(strcmp1(&filab[2697],"ME  ")==0) SFREE(emn);
+ 	  
+       if(*nener==1){SFREE(stiini);SFREE(emeini);SFREE(enerini);}
+@@ -3256,6 +3258,7 @@ void steadystate(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG
+ 	      
+ 	if(strcmp1(&filab[261],"E   ")==0) NNEW(een,double,6**nk);
+ 	if(strcmp1(&filab[522],"ENER")==0) NNEW(enern,double,*nk);
++	if(strcmp1(&filab[609],"SDV ")==0) NNEW(xstaten,double,*nstate_**nk);
+ 	if(strcmp1(&filab[2697],"ME  ")==0) NNEW(emn,double,6**nk);
+ 	      
+ 	NNEW(eei,double,6*mi[0]**ne);
+@@ -3345,6 +3348,7 @@ void steadystate(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,ITG
+ 	      
+ 	if(strcmp1(&filab[261],"E   ")==0) SFREE(een);
+ 	if(strcmp1(&filab[522],"ENER")==0) SFREE(enern);
++	if(strcmp1(&filab[609],"SDV ")==0) SFREE(xstaten);
+ 	if(strcmp1(&filab[2697],"ME  ")==0) SFREE(emn);
+ 	      
+ 	if(*nener==1){SFREE(stiini);SFREE(emeini);SFREE(enerini);}

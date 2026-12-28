@@ -1,0 +1,71 @@
+Author of the change: oursland, https://github.com/Dhondtguido/CalculiX/pull/186
+Title: stop if a result file cannot be read (#186)
+
+Found and corrected by oursland, pull request 186:
+https://github.com/Dhondtguido/CalculiX/pull/186
+The change is theirs. Adapted: only the comment in the code, shortened.
+
+readfrd returns -1 if the frd-file cannot be opened or has no frd header.
+The return value was ignored in utempread.c (*TEMPERATURE,FILE=),
+getglobalresults.c (*SUBMODEL) and getuncrackedresults.c (*CRACK
+PROPAGATION).
+
+No warranty.
+---
+diff --git a/src/getglobalresults.c b/src/getglobalresults.c
+index f93902e..9277dec 100644
+--- a/src/getglobalresults.c
++++ b/src/getglobalresults.c
+@@ -176,7 +176,13 @@ void getglobalresults (char *masterfile,ITG **integerglobp,double **doubleglobp,
+ //    anz->nnext=0;
+ //    anz->enext=0;
+     
+-    readfrd( datin, anz, &node, &elem, &lcase, read_mode);
++    /* readfrd returns -1 if the file cannot be opened or is no frd-file;
++       anz->n and anz->e are then -1, which the checks below do not see */
++
++    if(readfrd( datin, anz, &node, &elem, &lcase, read_mode)<0){
++	printf(" *ERROR in getglobalresults: the frd-file \"%s\"\n        could not be read\n",datin);
++	FORTRAN(stop,());
++    }
+     
+     /* calculation of the highest node number */
+     
+diff --git a/src/getuncrackedresults.c b/src/getuncrackedresults.c
+index d4d9608..67ad57b 100644
+--- a/src/getuncrackedresults.c
++++ b/src/getuncrackedresults.c
+@@ -110,7 +110,13 @@ void getuncrackedresults (char *masterfile,ITG **integerglobp,
+ //    anz->nnext=0;
+ //    anz->enext=0;
+     
+-    readfrd( datin, anz, &node, &elem, &lcase, read_mode);
++    /* readfrd returns -1 if the file cannot be opened or is no frd-file;
++       anz->n and anz->e are then -1, which the checks below do not see */
++
++    if(readfrd( datin, anz, &node, &elem, &lcase, read_mode)<0){
++	printf(" *ERROR in getuncrackedresults: the frd-file \"%s\"\n        could not be read\n",datin);
++	FORTRAN(stop,());
++    }
+     
+     /* calculation of the highest node number */
+     
+diff --git a/src/utempread.c b/src/utempread.c
+index 9d283d7..96ed3f0 100644
+--- a/src/utempread.c
++++ b/src/utempread.c
+@@ -70,7 +70,13 @@ void utempread (double *t1,ITG *istep,char *jobnamec)
+     anz->nnext=0;
+     anz->enext=0;
+     
+-    readfrd( datin, anz, &node, &elem, &lcase, read_mode);
++    /* readfrd returns -1 if the file cannot be opened or is no frd-file;
++       anz->n and anz->e are then -1, which the checks below do not see */
++
++    if(readfrd( datin, anz, &node, &elem, &lcase, read_mode)<0){
++	printf(" *ERROR in utempread: the frd-file \"%s\"\n        could not be read\n",datin);
++	FORTRAN(stop,());
++    }
+ 
+     /* check for the existence of nodes and/or elements */
+ 

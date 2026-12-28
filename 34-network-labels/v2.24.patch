@@ -1,0 +1,97 @@
+Author of the change: oursland, https://github.com/Dhondtguido/CalculiX/pull/192
+Title: Label of the element itself in fluidsections.f and initialnet.f (pull request 192)
+
+The defect was found and repaired by oursland:
+https://github.com/Dhondtguido/CalculiX/pull/192
+The changed lines are oursland's, without modification. I only checked them, wrote
+this text and made the small test decks. The patch does not depend on other
+patches and is the same for v2.24 and for master ca981bc.
+
+fluidsections.f: for a set defined with GENERATE ialset(j) is minus the
+increment, not an element. The change of the label for liquids was applied to
+lakon(-increment), so the elements between the first and the last one kept
+the label of a gas element.
+initialnet.f: the loop over the branch elements tested lakon(i) instead of
+lakon(nelem), nelem=ieg(i).
+
+No warranty.
+---
+diff --git a/src/fluidsections.f b/src/fluidsections.f
+index bebba0b..45c6168 100644
+--- a/src/fluidsections.f
++++ b/src/fluidsections.f
+@@ -891,26 +891,26 @@ c     enddo
+ !     
+ !     gas type elements used for liquids are labeled with LP
+ !     
+-            if((liquid.and.(lakon(ialset(j))(2:3).eq.'RE')).or.
+-     &           (liquid.and.(lakon(ialset(j))(2:3).eq.'OR'))) 
+-     &           lakon(ialset(j))(2:3)='LP'
+-!     
+-            if(liquid.and.(lakon(ialset(j))(2:3).eq.'VO')) then
+-              lakon(ialset(j))(2:3)='LP'
+-              if(lakon(ialset(j))(4:5).eq.'FR') then 
+-                lakon(ialset(j))(4:5)='VF'
+-              else if(lakon(ialset(j))(4:5).eq.'FO') then 
+-                lakon(ialset(j))(4:5)='VS'
++            if((liquid.and.(lakon(k)(2:3).eq.'RE')).or.
++     &           (liquid.and.(lakon(k)(2:3).eq.'OR'))) 
++     &           lakon(k)(2:3)='LP'
++!     
++            if(liquid.and.(lakon(k)(2:3).eq.'VO')) then
++              lakon(k)(2:3)='LP'
++              if(lakon(k)(4:5).eq.'FR') then 
++                lakon(k)(4:5)='VF'
++              else if(lakon(k)(4:5).eq.'FO') then 
++                lakon(k)(4:5)='VS'
+               endif
+             endif
+ !     
+-            if(liquid.and.((lakon(ialset(j))(4:5).eq.'BG').or.
+-     &           (lakon(ialset(j))(4:5).eq.'BT').or.
+-     &           (lakon(ialset(j))(4:5).eq.'MA').or.
+-     &           (lakon(ialset(j))(4:5).eq.'MM').or.
+-     &           (lakon(ialset(j))(4:5).eq.'PA').or.
+-     &           (lakon(ialset(j))(4:5).eq.'PM').or.
+-     &           (lakon(ialset(j))(4:5).eq.'PN'))) then
++            if(liquid.and.((lakon(k)(4:5).eq.'BG').or.
++     &           (lakon(k)(4:5).eq.'BT').or.
++     &           (lakon(k)(4:5).eq.'MA').or.
++     &           (lakon(k)(4:5).eq.'MM').or.
++     &           (lakon(k)(4:5).eq.'PA').or.
++     &           (lakon(k)(4:5).eq.'PM').or.
++     &           (lakon(k)(4:5).eq.'PN'))) then
+               write(*,*) ''
+               write(*,*)'*ERROR reading *FLUID SECTION: element ',k,
+      &             ' is no valid incompressible orifice element.'
+diff --git a/src/initialnet.f b/src/initialnet.f
+index 465e1fb..f5ec17f 100644
+--- a/src/initialnet.f
++++ b/src/initialnet.f
+@@ -503,7 +503,7 @@ c     enddo
+ !     
+       do i=1,nflow
+         nelem=ieg(i)
+-        if(lakon(i)(2:5).ne.'REBR') cycle
++        if(lakon(nelem)(2:5).ne.'REBR') cycle
+         index=ielprop(nelem)
+ !     
+         nelem1=nint(prop(index+2))
+@@ -530,7 +530,7 @@ c     enddo
+           node2=node12
+         endif
+ !     
+-        if(lakon(i)(6:6).eq.'S') then
++        if(lakon(nelem)(6:6).eq.'S') then
+ !     
+ !     maximum
+ !     
+@@ -539,7 +539,7 @@ c     enddo
+           else
+             v(2,node1)=v(2,node2)
+           endif
+-        elseif(lakon(i)(6:6).eq.'J') then
++        elseif(lakon(nelem)(6:6).eq.'J') then
+ !     
+ !     minimum
+ !     
