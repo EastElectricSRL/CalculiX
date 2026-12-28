@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: east_electric <opensource@eastelectric.ro>
+Date: Thu, 24 Dec 2026 18:57:43 +0200
+Subject: [PATCH] SOLVER=MATRIXSTORAGE: free nactdofinv
+
+matrixstorage() allocates nactdofinv (node and direction of every
+equation), writes the file .dof with it and returns without freeing it:
+(mi[1]+1)*nk integers are lost, on every path (*FREQUENCY, *BUCKLE,
+cyclic symmetry, *HEAT TRANSFER). All other fields of this routine are
+freed. The field is local, no caller uses it.
+
+The files .sti, .mas, .str, .con, .sph and .dof do not change.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/matrixstorage.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/matrixstorage.c b/src/matrixstorage.c
+index 606e938..ec71174 100644
+--- a/src/matrixstorage.c
++++ b/src/matrixstorage.c
+@@ -591,6 +591,7 @@ void matrixstorage(double *ad, double **aup, double *adb, double *aub,
+     }
+   }
+   
++  SFREE(nactdofinv);
+   fclose(f4);
+ 
+   printf("\n Job finished\n\n");
+-- 
+2.54.0.windows.1
+

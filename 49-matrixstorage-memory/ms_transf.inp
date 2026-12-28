@@ -1,0 +1,36 @@
+**
+**   Structure: unit cube, one C3D8 element, E=1000, nu=0, density 3, free.
+**   Test objective: SOLVER=MATRIXSTORAGE with *TRANSFORM (matrices of 3x3
+**   blocks in local axes) frees all fields it allocates (LeakSanitizer,
+**   1 thread).
+**
+**   All nodes have local axes turned by 90 degrees about z; no SPC, no MPC:
+**   24 equations.
+**   Check by hand: a rigid translation in any local axis gives no force:
+**   for each direction the entries of .sti between the 8 nodes add up to 0,
+**   those of .mas to the mass density*V = 3 (full symmetric matrix).
+**   Without the fix 4 (integer)*4 (directions 0..3)*8 (nodes) = 128 bytes
+**   are lost.
+**
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+*ELEMENT, TYPE=C3D8, ELSET=EALL
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*MATERIAL, NAME=M
+*ELASTIC
+1000., 0.
+*DENSITY
+3.
+*SOLID SECTION, ELSET=EALL, MATERIAL=M
+*TRANSFORM, NSET=NALL, TYPE=R
+0., 1., 0., -1., 0., 0.
+*STEP
+*FREQUENCY, SOLVER=MATRIXSTORAGE, GLOBAL=NO
+*END STEP

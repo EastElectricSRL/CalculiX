@@ -1,0 +1,47 @@
+**
+**   Structure: quarter of a square ring, one C3D8 element, 4 sectors.
+**   Test objective: *FREQUENCY with cyclic symmetry and
+**   SOLVER=MATRIXSTORAGE frees all fields it allocates (LeakSanitizer,
+**   1 thread).
+**
+**   Nodes 3, 4, 7, 8 depend on nodes 2, 1, 6, 5 (turned by 90 degrees).
+**   Check by hand: 4 independent nodes*3 directions = 12 complex equations;
+**   .sti and .mas have 24 rows (real and imaginary part), .dof 12 lines.
+**   Without the fix 4 (integer)*4 (directions 0..3)*8 (nodes) = 128 bytes
+**   are lost.
+**
+*NODE, NSET=NALL
+1, 1., 0., 0.
+2, 2., 0., 0.
+3, 0., 2., 0.
+4, 0., 1., 0.
+5, 1., 0., 1.
+6, 2., 0., 1.
+7, 0., 2., 1.
+8, 0., 1., 1.
+*ELEMENT, TYPE=C3D8, ELSET=EALL
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*SURFACE, NAME=SIND, TYPE=NODE
+1
+2
+5
+6
+*SURFACE, NAME=SDEP, TYPE=NODE
+4
+3
+8
+7
+*TIE, NAME=T1, CYCLIC SYMMETRY, POSITION TOLERANCE=0.01
+SDEP, SIND
+*CYCLIC SYMMETRY MODEL, N=4, NGRAPH=1, TIE=T1, ELSET=EALL
+0., 0., 0., 0., 0., 1.
+*MATERIAL, NAME=M
+*ELASTIC
+1000., 0.
+*DENSITY
+3.
+*SOLID SECTION, ELSET=EALL, MATERIAL=M
+*STEP
+*FREQUENCY, SOLVER=MATRIXSTORAGE
+*SELECT CYCLIC SYMMETRY MODES, NMIN=1, NMAX=1
+*END STEP

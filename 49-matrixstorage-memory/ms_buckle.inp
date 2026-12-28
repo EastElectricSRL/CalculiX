@@ -1,0 +1,51 @@
+**
+**   Structure: unit cube, one C3D8 element, E=1000, nu=0, compressed in z.
+**   Test objective: *BUCKLE with SOLVER=MATRIXSTORAGE frees all fields it
+**   allocates (run with LeakSanitizer, 1 thread).
+**
+**   The bottom is fixed, the top moves only in x and z: 8 equations.
+**   The top is loaded with 4 forces of -25 in z: stress s_zz=-100.
+**   Check by hand, sums over the full symmetric matrix (.sti, .str contain
+**   one triangle: off-diagonal entries count twice)
+**     u_z=1 in the 4 top nodes: stiffness  E*A/L       = 1000
+**     u_x=1 in the 4 top nodes: stiffness  G*A/L       =  500
+**     u_x=1 or u_z=1: stress stiffness -s_zz*A/L       =  100
+**   file .dof: 5.1 5.3 6.1 6.3 7.1 7.3 8.1 8.3
+**   Without the fix 4 (integer)*4 (directions 0..3)*8 (nodes) = 128 bytes
+**   are lost.
+**
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+*ELEMENT, TYPE=C3D8, ELSET=EALL
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*MATERIAL, NAME=M
+*ELASTIC
+1000., 0.
+*DENSITY
+3.
+*SOLID SECTION, ELSET=EALL, MATERIAL=M
+*BOUNDARY
+1, 1, 3
+2, 1, 3
+3, 1, 3
+4, 1, 3
+5, 2, 2
+6, 2, 2
+7, 2, 2
+8, 2, 2
+*STEP
+*BUCKLE, SOLVER=MATRIXSTORAGE
+1
+*CLOAD
+5, 3, -25.
+6, 3, -25.
+7, 3, -25.
+8, 3, -25.
+*END STEP

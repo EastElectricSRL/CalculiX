@@ -1,0 +1,42 @@
+**
+**   Structure: unit cube, one DC3D8 element, conductivity 10.
+**   Test objective: steady state *HEAT TRANSFER with SOLVER=MATRIXSTORAGE
+**   (no second matrix) frees all fields it allocates (LeakSanitizer,
+**   1 thread).
+**
+**   The bottom has the temperature 0, the top is free: 4 equations.
+**   Check by hand, with T=1 in all 4 top nodes: sum of all entries of the
+**   full symmetric matrix (.con contains one triangle: off-diagonal entries
+**   count twice)   conductivity*A/L = 10
+**   file .dof: 5.0 6.0 7.0 8.0
+**   Without the fix 4 (integer)*4 (directions 0..3)*8 (nodes) = 128 bytes
+**   are lost.
+**
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+*ELEMENT, TYPE=DC3D8, ELSET=EALL
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*MATERIAL, NAME=M
+*CONDUCTIVITY
+10.
+*SOLID SECTION, ELSET=EALL, MATERIAL=M
+*INITIAL CONDITIONS, TYPE=TEMPERATURE
+NALL, 0.
+*BOUNDARY
+1, 11, 11
+2, 11, 11
+3, 11, 11
+4, 11, 11
+*STEP
+*HEAT TRANSFER, STEADY STATE, SOLVER=MATRIXSTORAGE
+1., 1.
+*CFLUX
+5, 11, 1.
+*END STEP
