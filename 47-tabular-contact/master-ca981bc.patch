@@ -1,0 +1,815 @@
+From: east_electric <opensource@eastelectric.ro>
+Subject: [PATCH] Surface-to-surface contact: tabular laws, initial overlap, sizes of fields
+
+Three parts, tested only together. Most of the first part is not mine:
+- springforc_f2f.f, springstiff_f2f.f, reading of the table: cause and repair
+  by oursland, https://github.com/Dhondtguido/CalculiX/pull/205
+- the same in springforc_f2f_th.f, springstiff_f2f_th.f: cause and repair by
+  sandervdbroek, https://github.com/Dhondtguido/CalculiX/issues/316
+- initial overlap: symptom reported by vicmw; Guido Dhondt found the line which
+  causes it and considered limiting it to the first increment,
+  https://calculix.discourse.group/t/200 (this repair follows that idea)
+The rest is mine.
+
+1. Tables. materialdata_sp stores a curve in plconloc(1..800) and the number of
+points in plconloc(801). The surface-to-surface routines read the number from
+plconloc(81) and have room for 20 points only. They now use 801 and 200 points,
+the most that plcopy.f returns. The table is taken at the mean temperature of
+both surfaces in the contact point (before, the temperature came from another
+element or was not set yet). Past the last point the contact energy used the
+pressure instead of the overlap.
+
+2. Initial overlap. In a static first step (and after *MODEL CHANGE) an overlap
+g at the start of the step is removed linearly: clear + g*(1-theta).
+gencontelem_f2f.f measured g again in every increment, from the deformed
+geometry. The compression of the contact spring was then taken for overlap and
+removed too. Now g is always measured in the geometry of the start of the step:
+nonlingeo.c keeps these displacements and calls contact with iit=-2, for which
+gencontelem_f2f.f only stores g in springarea(2,*) and creates no elements.
+
+3. Fields. When a slave face is cut with a master face, the polygon can have more
+than 13 corners if the slave face has 6 or 8 nodes and is not convex. One cutting
+edge gives at most n/2 more corners: 8 -> 12 -> 18 -> 27 -> 40. pvertex and
+c_pvertex now have 40, insertl 8 (at most one line for each cutting edge). Some
+tests of the form "index valid .and. field(index)" are now two tests, since
+Fortran may evaluate both parts.
+
+The text is the same for v2.24 (57a4e71) and master (ca981bc).
+
+No warranty.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+diff --git a/src/e_c3d.f b/src/e_c3d.f
+index 6353809..465000b 100644
+--- a/src/e_c3d.f
++++ b/src/e_c3d.f
+@@ -422,8 +422,21 @@ c     Bernhardi end
+             jfaces=kon(indexe+nope+2)
+             igauss=kon(indexe+nope+1)
+ c     write(*,*) 'e_c3d ',nelem
++!
++!     temperature in the nodes of the contact element
++!
++            do i1=1,nope
++              if(ithermal(1).eq.0) then
++                voldl(0,i1)=0.d0
++              elseif(ithermal(1).eq.1) then
++                voldl(0,i1)=t1(konl(i1))
++              else
++                voldl(0,i1)=vold(0,konl(i1))
++              endif
++            enddo
++!
+             call springstiff_f2f(xl,stiff,voldl,s,imat,elcon,nelcon,
+-     &           ncmat_,ntmat_,nope,lakonl,t1l,kode,elconloc,plicon,
++     &           ncmat_,ntmat_,nope,lakonl,kode,elconloc,plicon,
+      &           nplicon,npmat_,iperturb,springarea(1,igauss),
+      &           nmethod,mi,ne0,nstate_,xstateini,xstate,reltime,
+      &           nasym,jfaces,igauss,pslavsurf,
+diff --git a/src/e_c3d_cs_se.f b/src/e_c3d_cs_se.f
+index 5807fcc..9b16613 100644
+--- a/src/e_c3d_cs_se.f
++++ b/src/e_c3d_cs_se.f
+@@ -476,8 +476,21 @@ c     endif
+             elseif(mortar.eq.1) then
+               jfaces=kon(indexe+nope+2)
+               igauss=kon(indexe+nope+1) 
++!
++!     temperature in the nodes of the contact element
++!
++              do i1=1,nope
++                if(ithermal(1).eq.0) then
++                  voldl(0,i1)=0.d0
++                elseif(ithermal(1).eq.1) then
++                  voldl(0,i1)=t1(konl(i1))
++                else
++                  voldl(0,i1)=vold(0,konl(i1))
++                endif
++              enddo
++!
+               call springstiff_f2f(xl,stiff,voldl,s,imat,elcon,nelcon,
+-     &             ncmat_,ntmat_,nope,lakonl,t1l,kode,elconloc,plicon,
++     &             ncmat_,ntmat_,nope,lakonl,kode,elconloc,plicon,
+      &             nplicon,npmat_,iperturb,springarea(1,igauss),
+      &             nmethod,mi,ne0,nstate_,xstateini,xstate,reltime,
+      &             nasym,jfaces,igauss,pslavsurf,
+diff --git a/src/e_c3d_duds.f b/src/e_c3d_duds.f
+index fc5e596..91bf435 100644
+--- a/src/e_c3d_duds.f
++++ b/src/e_c3d_duds.f
+@@ -562,8 +562,21 @@ c     if(intscheme.eq.0) then
+               elseif(mortar.eq.1) then
+                 jfaces=kon(indexe+nope+2)
+                 igauss=kon(indexe+nope+1) 
++!
++!     temperature in the nodes of the contact element
++!
++                do i1=1,nope
++                  if(ithermal(1).eq.0) then
++                    voldl(0,i1)=0.d0
++                  elseif(ithermal(1).eq.1) then
++                    voldl(0,i1)=t1(konl(i1))
++                  else
++                    voldl(0,i1)=vold(0,konl(i1))
++                  endif
++                enddo
++!
+                 call springstiff_f2f(xl,stiff,voldl,s,imat,elcon,nelcon,
+-     &               ncmat_,ntmat_,nope,lakonl,t1l,kode,elconloc,plicon,
++     &               ncmat_,ntmat_,nope,lakonl,kode,elconloc,plicon,
+      &               nplicon,npmat_,iperturb,springarea(1,igauss),
+      &               nmethod,mi,ne0,nstate_,xstateini,xstate,reltime,
+      &               nasym,jfaces,igauss,pslavsurf,
+diff --git a/src/e_c3d_se.f b/src/e_c3d_se.f
+index 438a9e2..cf286c6 100644
+--- a/src/e_c3d_se.f
++++ b/src/e_c3d_se.f
+@@ -569,8 +569,21 @@ c      endif
+             elseif(mortar.eq.1) then
+                jfaces=kon(indexe+nope+2)
+                igauss=kon(indexe+nope+1) 
++!
++!     temperature in the nodes of the contact element
++!
++               do i1=1,nope
++                  if(ithermal(1).eq.0) then
++                     voldl(0,i1)=0.d0
++                  elseif(ithermal(1).eq.1) then
++                     voldl(0,i1)=t1(konl(i1))
++                  else
++                     voldl(0,i1)=vold(0,konl(i1))
++                  endif
++               enddo
++!
+                call springstiff_f2f(xl,stiff,voldl,s,imat,elcon,nelcon,
+-     &              ncmat_,ntmat_,nope,lakonl,t1l,kode,elconloc,plicon,
++     &              ncmat_,ntmat_,nope,lakonl,kode,elconloc,plicon,
+      &              nplicon,npmat_,iperturb,springarea(1,igauss),
+      &              nmethod,mi,ne0,nstate_,xstateini,xstate,reltime,
+      &              nasym,jfaces,igauss,pslavsurf,
+diff --git a/src/gencontelem_f2f.f b/src/gencontelem_f2f.f
+index 907b636..906d6da 100644
+--- a/src/gencontelem_f2f.f
++++ b/src/gencontelem_f2f.f
+@@ -48,7 +48,7 @@
+       real*8 cg(3,*),straight(16,*),co(3,*),vold(0:mi(2),*),p(3),
+      &     dist,xo(*),yo(*),zo(*),x(*),y(*),z(*),clearini(3,9,*),
+      &     elcon(0:ncmat_,ntmat_,*),weight,theta,harvest,alea,
+-     &     springarea(2,*),xl2(3,9),area,xi,et,shp2(7,9),
++     &     springarea(2,*),xl2(3,9),area,xi,et,shp2(7,9),um,
+      &     xs2(3,2),xsj2(3),tietol(4,*),reltime,xstate(nstate_,mi(1),*),
+      &     clear,ratio(9),pl(3,9),xstateini(nstate_,mi(1),*),
+      &     pproj(3),al(3),xn(3),xm(3),dm,pslavsurf(3,*),pmastsurf(6,*)
+@@ -153,6 +153,13 @@
+         if(tieset(1,i)(81:81).ne.'C') cycle
+         imat=int(tietol(2,i))
+ !     
++!     friction coefficient; if no friction is defined elcon ends
++!     before position 6 (ncmat_<7). The test on ncmat_ has to stand
++!     alone: Fortran may evaluate all operands of .and. and .or.
++!     
++        um=0.d0
++        if(ncmat_.ge.7) um=elcon(6,1,imat)
++!     
+ !     sorting the centers of gravity of the triangulation
+ !     of the master surface in order to find the master
+ !     location corresponding to each slave integration point
+@@ -419,7 +426,7 @@ c     write(*,*) '**regular solution'
+ !     
+                 if(iit.le.0) then
+                   springarea(1,igauss)=area
+-                  springarea(2,igauss)=0.d0
++                  if(iit.lt.0) springarea(2,igauss)=0.d0
+                   ifacem=koncont(4,itri)
+                   pmastsurf(3,igauss)=ifacem+0.5d0
+                 else
+@@ -571,17 +578,24 @@ ccccc by
+      &                 ((istep.eq.1).or.(tietol(4,i).gt.0.d0))) then
+ ccccc end of replacement on 4 Dec 2021                 
+                     if(clear.lt.0.d0) then
+-cccc  start change 12 nov 2020
+-c     if(iinc.eq.1) then
+-cccc  end change 12 nov 2020
+-                      springarea(2,igauss)=clear/(1.d0-theta)
+-cccc  start change 12 nov 2020
+-c     endif
+-cccc  end change 12 nov 2020
++!     
++!     initial penetration: only in the geometry of the
++!     start of the step (iit=-2); later on clear also
++!     contains the deformation of the contact spring,
++!     which belongs to the contact pressure
++!     
++                      if(iit.eq.-2) then
++                        springarea(2,igauss)=clear/(1.d0-theta)
++                      endif
+                     elseif(clear.lt.1.d0/elcon(2,1,imat)) then
+                       clear=0.d0
+                     endif
+                   endif
++!     
++!     iit=-2: only the initial penetration is needed
++!     
++                  if(iit.eq.-2) cycle
++!     
+                   clear=clear-springarea(2,igauss)*(1.d0-reltime)
+ !     
+ !     if iloop=1 AND a new increment was started the
+@@ -595,8 +609,7 @@ cccc  end change 12 nov 2020
+                     if((isol.ne.0).and.
+      &                   (int(elcon(3,1,imat)).ne.4))then
+                       if(((istep.gt.1).or.(iinc.gt.1)).and.
+-     &                     (iit.le.0).and.(ncmat_.ge.7).and.
+-     &                     (elcon(6,1,imat).gt.0.d0)) then
++     &                     (iit.le.0).and.(um.gt.0.d0)) then
+                         if(dsqrt(xstateini(4,1,ne0+igauss)**2+
+      &                       xstateini(5,1,ne0+igauss)**2+
+      &                       xstateini(6,1,ne0+igauss)**2)
+@@ -615,8 +628,7 @@ c     if(harvest.gt.0.9d0) isol=0
+                       endif
+ !     
+                       if(isol.ne.0) then
+-                        if((icutb.eq.0).or.(ncmat_.lt.7).or.
+-     &                       (elcon(6,1,imat).le.0.d0)) then
++                        if((icutb.eq.0).or.(um.le.0.d0)) then
+ !     
+ !     this is no cut-back: only use a negative
+ !     clearance as contact criterion
+@@ -792,7 +804,7 @@ c     endif
+           write(*,*)'      number of previous contact elements:',iprev
+           write(*,*)'      number of actual contact elements:',iact
+         enddo                   ! iloop
+-        tietol(4,i)=0.d0
++        if(iit.ne.-2) tietol(4,i)=0.d0
+       enddo                     ! ntie
+ !     
+ !     closing the file containing the contact elements
+diff --git a/src/nonlingeo.c b/src/nonlingeo.c
+index f75396a..c2d7771 100644
+--- a/src/nonlingeo.c
++++ b/src/nonlingeo.c
+@@ -116,6 +116,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+     iemchange=0,nzsrad,*mast1rad=NULL,*irowrad=NULL,*icolrad=NULL,
+     *jqrad=NULL,*ipointerrad=NULL,*integerglob=NULL,negpres=0,
+     mass[2]={0,0},stiffness=1, buckling=0, rhsi=1, intscheme=0,idiscon=0,
++    iitstep=-2,iitcont,
+     coriolis=0,*ipneigh=NULL,*neigh=NULL,maxprevcontel,nslavs_prev_step,
+     *nelemface=NULL,*ipoface=NULL,*nodface=NULL,*ifreestream=NULL,
+     *isolidsurf=NULL,*neighsolidsurf=NULL,*iponoeln=NULL,*inoeln=NULL,
+@@ -143,7 +144,8 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+     materialchange=0;
+ 
+   double *stn=NULL,*v=NULL,*een=NULL,cam[5],*epn=NULL,*cg=NULL,
+-    *cdn=NULL,*pslavsurfold=NULL,*fextload=NULL,
++    *cdn=NULL,*pslavsurfold=NULL,*fextload=NULL,*voldstep=NULL,
++    *tietolstep=NULL,thetastep=0.,
+     *f=NULL,*fn=NULL,qa[4]={0.,0.,-1.,0.},qam[2]={0.,0.},dtheta,theta,
+     err,ram[6]={0.,0.,0.,0.,0.,0.},*areaslav=NULL,
+     *springarea=NULL,ram1[6]={0.,0.,0.,0.,0.,0.},
+@@ -1856,6 +1858,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+ 		  
+ 	  RENEW(kon,ITG,*nkon+22**nintpoint);
+ 	  RENEW(springarea,double,2**nintpoint);
++	  DOUMEMSET(springarea,0,2**nintpoint,0.);
+ 	  RENEW(pmastsurf,double,6**nintpoint);
+ 		  
+ 	  if(*nener==1){
+@@ -1915,6 +1918,51 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+ 	    cpypardou(xstateini,xstate,&isiz,&num_cpus);
+ 	  }
+ 
++	  /* static: the initial penetration is removed linearly during
++	     the first step and during a step in which a contact pair is
++	     reactivated (tietol[4*i+3]>0): keep the geometry of the
++	     start of the step */
++
++	  if((iit==-1)&&(*nmethod!=4)){
++	    k=(*istep==1);
++	    for(i=0;i<*ntie;i++){if(tietol[4*i+3]>0.) k=1;}
++	    if(k==1){
++	      NNEW(voldstep,double,mt**nk);
++	      isiz=mt**nk;cpypardou(voldstep,vold,&isiz,&num_cpus);
++	      NNEW(tietolstep,double,4**ntie);
++	      isiz=4**ntie;cpypardou(tietolstep,tietol,&isiz,&num_cpus);
++	    }
++	  }
++
++	  /* the integration points are new in every increment: measure
++	     their initial penetration (springarea[2*i+1]) in this geometry;
++	     it is zero for a point which had no opposite master face there.
++	     iitstep=-2: no contact elements are generated */
++
++	  if(voldstep!=NULL){
++	    DMEMSET(xmastnor,0,3*nmastnode[*ntie],0.);
++	    FORTRAN(updatecontpen,(koncont,&ncont,co,voldstep,cg,straight,mi,
++				   imastnode,nmastnode,xmastnor,ntie,tieset,
++				   nset,set,istartset,iendset,ialset,ipkon,
++				   lakon,kon,cs,mcs,ics));
++	    contact(&ncont,ntie,tieset,nset,set,istartset,iendset,
++		    ialset,itietri,lakon,ipkon,kon,koncont,ne,cg,straight,
++		    nkon,co,voldstep,ielmat,cs,elcon,istep,&iinc,&iitstep,
++		    ncmat_,ntmat_,&ne0,nmethod,
++		    iperturb,ikboun,nboun,mi,imastop,nslavnode,islavnode,
++		    islavsurf,itiefac,areaslav,iponoels,inoels,springarea,
++		    tietolstep,&thetastep,imastnode,nmastnode,xmastnor,
++		    filab,mcs,ics,&nasym,xnoels,mortar,pslavsurf,
++		    pmastsurf,clearini,&thetastep,xstateini,xstate,nstate_,
++		    &icutb,&ialeatoric,jobnamef,&alea,auw,jqw,iroww,
++		    &nzsw);
++	    DMEMSET(xmastnor,0,3*nmastnode[*ntie],0.);
++	    FORTRAN(updatecontpen,(koncont,&ncont,co,vold,cg,straight,mi,
++				   imastnode,nmastnode,xmastnor,ntie,tieset,
++				   nset,set,istartset,iendset,ialset,ipkon,
++				   lakon,kon,cs,mcs,ics));
++	  }
++
+ 	}
+ 
+ 	/* set the contact spring energy to zero at the start of
+@@ -1952,10 +2000,15 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+ 	}
+       }
+ 
++      /* iit=-1 would reset the initial penetrations measured above */
++
++      iitcont=iit;
++      if(voldstep!=NULL) iitcont=0;
++
+       if((*mortar!=-1)||(masslesslinear==0)||(iinc==1)){
+ 	contact(&ncont,ntie,tieset,nset,set,istartset,iendset,
+ 		ialset,itietri,lakon,ipkon,kon,koncont,ne,cg,straight,nkon,
+-		co,vold,ielmat,cs,elcon,istep,&iinc,&iit,ncmat_,ntmat_,
++		co,vold,ielmat,cs,elcon,istep,&iinc,&iitcont,ncmat_,ntmat_,
+ 		&ne0,nmethod,
+ 		iperturb,ikboun,nboun,mi,imastop,nslavnode,islavnode,
+ 		islavsurf,
+@@ -2744,6 +2797,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+ 	      SFREE(areaslav);
+ 	    }else if(*mortar==1){
+ 	      SFREE(islavact);
++	      if(voldstep!=NULL){SFREE(voldstep);SFREE(tietolstep);}
+ 	    }else if(*mortar>1){
+ 	      SFREE(slavnor);SFREE(slavtan);SFREE(bhat);SFREE(islavactdof);
+ 	    }
+@@ -4340,6 +4394,7 @@ void nonlingeo(double **cop,ITG *nk,ITG **konp,ITG **ipkonp,char **lakonp,
+     }else if(*mortar==1){
+       SFREE(pmastsurf);SFREE(ipe);SFREE(ime);
+       SFREE(islavact);
++      if(voldstep!=NULL){SFREE(voldstep);SFREE(tietolstep);}
+     }else if(*mortar>1){
+       SFREE(islavact);SFREE(gap);SFREE(slavnor);SFREE(slavtan);
+       SFREE(cstress);SFREE(ipe);SFREE(ime);SFREE(cfs);SFREE(cfm);
+diff --git a/src/objective_shapeener_dx.f b/src/objective_shapeener_dx.f
+index 5d4bcd1..e5494aa 100644
+--- a/src/objective_shapeener_dx.f
++++ b/src/objective_shapeener_dx.f
+@@ -463,8 +463,21 @@ c     Bernhardi end
+               jfaces=kon(indexe+nope+2)
+               igauss=kon(indexe+nope+1)
+               if(nener.eq.1) venergy=enerini(2,1,ne0+igauss)
++!
++!     temperature in the nodes of the contact element
++!
++              do i1=1,nope
++                if(ithermal(1).eq.0) then
++                  vl(0,i1)=0.d0
++                elseif(ithermal(1).eq.1) then
++                  vl(0,i1)=t1(konl(i1))
++                else
++                  vl(0,i1)=vold(0,konl(i1))
++                endif
++              enddo
++!
+               call springforc_f2f(xl,vl,imat,elcon,nelcon,stiff,
+-     &             fnl,ncmat_,ntmat_,nope,lakonl,t1l,kode,
++     &             fnl,ncmat_,ntmat_,nope,lakonl,kode,
+      &             elconloc,plicon,nplicon,npmat_,senergy,
+      &             nener,stx(1,1,i),mi,springarea(1,igauss),
+      &             nmethod,ne0,nstate_,xstateini,xstate,reltime,
+diff --git a/src/resultsmech.f b/src/resultsmech.f
+index ecca936..4487f19 100644
+--- a/src/resultsmech.f
++++ b/src/resultsmech.f
+@@ -427,8 +427,21 @@ c                venergy=enerini(2,1,nr)
+               igauss=kon(indexe+nope+1)
+ c              if(nener.eq.1) venergy=enerini(2,1,ne0+igauss)
+               if(nener.eq.1) venergy=0.d0
++!
++!     temperature in the nodes of the contact element
++!
++              do i1=1,nope
++                if(ithermal(1).eq.0) then
++                  vl(0,i1)=0.d0
++                elseif(ithermal(1).eq.1) then
++                  vl(0,i1)=t1(konl(i1))
++                else
++                  vl(0,i1)=vold(0,konl(i1))
++                endif
++              enddo
++!
+               call springforc_f2f(xl,vl,imat,elcon,nelcon,stiff,
+-     &             fnl,ncmat_,ntmat_,nope,lakonl,t1l,kode,elconloc,
++     &             fnl,ncmat_,ntmat_,nope,lakonl,kode,elconloc,
+      &             plicon,nplicon,npmat_,senergy,nener,
+      &             stx(1,1,i),mi,springarea(1,igauss),nmethod,
+      &             ne0,nstate_,xstateini,xstate,reltime,
+diff --git a/src/resultsmech_se.f b/src/resultsmech_se.f
+index a343fb3..89ce3bf 100644
+--- a/src/resultsmech_se.f
++++ b/src/resultsmech_se.f
+@@ -477,8 +477,21 @@ c     Bernhardi end
+               jfaces=kon(indexe+nope+2)
+               igauss=kon(indexe+nope+1)
+               if(nener.eq.1) venergy=enerini(2,1,ne0+igauss)
++!
++!     temperature in the nodes of the contact element
++!
++              do i1=1,nope
++                if(ithermal(1).eq.0) then
++                  vl(0,i1)=0.d0
++                elseif(ithermal(1).eq.1) then
++                  vl(0,i1)=t1(konl(i1))
++                else
++                  vl(0,i1)=vold(0,konl(i1))
++                endif
++              enddo
++!
+               call springforc_f2f(xl,vl,imat,elcon,nelcon,stiff,
+-     &             fnl,ncmat_,ntmat_,nope,lakonl,t1l,kode,elconloc,
++     &             fnl,ncmat_,ntmat_,nope,lakonl,kode,elconloc,
+      &             plicon,nplicon,npmat_,senergy,nener,
+      &             stx(1,1,i),mi,springarea(1,igauss),nmethod,
+      &             ne0,nstate_,xstateini,xstate,reltime,
+diff --git a/src/slavintpoints.f b/src/slavintpoints.f
+index 67e2490..d4c25b4 100644
+--- a/src/slavintpoints.f
++++ b/src/slavintpoints.f
+@@ -38,7 +38,7 @@
+      &     indexe,nopesm,nope,islavsurf(2,*),ifaces,nelems,jfaces,mi(*),
+      &     m,nopes,konl(20),id,maface(8),nmaface,
+      &     line,iactiveline(2,3*ncont),
+-     &     icovered(3*ncont),nactiveline,ipe(*),ime(4,*),k1,j1,
++     &     icovered(3*ncont),icov,nactiveline,ipe(*),ime(4,*),k1,j1,
+      &     ncovered,ntri,nintpfirst,nodem(8),nodepg(8),
+      &     il,nodel,getnodel,ifacem,idummy,nopem,npg,k2,j2
+ !     
+@@ -277,7 +277,13 @@
+ !        add master element to covered stack
+ !
+          call nident(icovered,ifacem,ncovered,id)
+-         if((id.ne.0).and.(icovered(id).eq.ifacem)) then
++!
++!        id=0: no entry; the test on id has to stand alone, since
++!        Fortran may evaluate both operands of .and.
++!
++         icov=0
++         if(id.gt.0) icov=icovered(id)
++         if(icov.eq.ifacem) then
+ !
+ !     master element was already treated
+ !
+@@ -569,7 +575,12 @@
+ !     add master element to covered stack
+ !     
+          call nident(icovered,ifacem,ncovered,id)
+-         if((id.gt.0).and.(icovered(id).eq.ifacem)) then
++!     
++!     id=0: no entry (see above)
++!     
++         icov=0
++         if(id.gt.0) icov=icovered(id)
++         if(icov.eq.ifacem) then
+ !
+ !     master element was already treated
+ !
+diff --git a/src/springforc_f2f.f b/src/springforc_f2f.f
+index e6e29bd..dc7eb6e 100644
+--- a/src/springforc_f2f.f
++++ b/src/springforc_f2f.f
+@@ -17,7 +17,7 @@
+ !     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+ !     
+       subroutine springforc_f2f(xl,vl,imat,elcon,nelcon,
+-     &     stiff,fnl,ncmat_,ntmat_,nope,lakonl,t1l,kode,elconloc,
++     &     stiff,fnl,ncmat_,ntmat_,nope,lakonl,kode,elconloc,
+      &     plicon,nplicon,npmat_,senergy,nener,cstr,mi,
+      &     springarea,nmethod,ne0,nstate_,xstateini,
+      &     xstate,reltime,ielas,jfaces,igauss,
+@@ -35,16 +35,16 @@
+      &     nmethod,ne0,nstate_,ielas,jfaces,kscale,konl(26),
+      &     igauss,nopes,nopem,nopep,iout,nelem,mscalmethod
+ !     
+-      real*8 xl(3,*),stiff(21),t1l,al(3),vl(0:mi(2),*),stickslope,
++      real*8 xl(3,*),stiff(21),al(3),vl(0:mi(2),*),stickslope,
+      &     pl(3,17),xn(3),alpha,beta,fnl(3,*),tp(3),te(3),ftrial(3),
+      &     t(3),dftrial,elcon(0:ncmat_,ntmat_,*),pproj(3),clear,
+-     &     xi,et,elconloc(*),plconloc(82),xk,val,xiso(20),yiso(20),
++     &     xi,et,elconloc(*),plconloc(802),xk,val,xiso(200),yiso(200),
+      &     plicon(0:2*npmat_,ntmat_,*),um,senergy,cstr(6),dg,venergy,
+      &     dfshear,dfnl,springarea(2),overlap,pres,clearini(3,9,*),
+      &     xstate(nstate_,mi(1),*),xstateini(nstate_,mi(1),*),t1(3),
+      &     dt1,dte,alnew(3),reltime,weight,xsj2m(3),xs2m(3,7),
+      &     xsj2s(3),xs2s(3,7),shp2s(7,9),pslavsurf(3,*),pmastsurf(6,*),
+-     &     smscale(*),t2(3),shp2m(7,9)
++     &     smscale(*),t2(3),shp2m(7,9),t1ls,t1lm,tmean
+ !     
+       include "gauss.f"
+ !     
+@@ -203,12 +203,24 @@
+ !     
+ !     tabular overclosure
+ !     
++!     mean temperature at the contact point (cf. springforc_f2f_th.f)
++!
++        t1ls=0.d0
++        do j=1,nopes
++          t1ls=t1ls+shp2s(4,j)*vl(0,nopem+j)
++        enddo
++        t1lm=0.d0
++        do j=1,nopem
++          t1lm=t1lm+shp2m(4,j)*vl(0,j)
++        enddo
++        tmean=(t1lm+t1ls)/2.d0
++!
+ !     interpolating the material data
+ !     
+-        call materialdata_sp(elcon,nelcon,imat,ntmat_,i,t1l,
++        call materialdata_sp(elcon,nelcon,imat,ntmat_,i,tmean,
+      &       elconloc,kode,plicon,nplicon,npmat_,plconloc,ncmat_)
+         overlap=-clear
+-        niso=int(plconloc(81))
++        niso=int(plconloc(801))
+         do i=1,niso
+           xiso(i)=plconloc(2*i-1)
+           yiso(i)=plconloc(2*i)
+@@ -227,7 +239,7 @@
+               senergy=senergy+(xiso(i)-xiso(i-1))*
+      &             (yiso(i)+yiso(i-1))/2.d0
+             enddo
+-            senergy=senergy+(pres-xiso(niso))*yiso(niso)
++            senergy=senergy+(overlap-xiso(niso))*yiso(niso)
+           endif
+         else
+           xk=(yiso(id+1)-yiso(id))/(xiso(id+1)-xiso(id))
+diff --git a/src/springforc_f2f_th.f b/src/springforc_f2f_th.f
+index e9b0779..0defb92 100644
+--- a/src/springforc_f2f_th.f
++++ b/src/springforc_f2f_th.f
+@@ -39,7 +39,7 @@
+       real*8 xl(3,*),al(3),vl(0:mi(2),*),conductance,
+      &  pl(3,17),xn(3),alpha,beta,
+      &  elcon(0:ncmat_,ntmat_,*),pproj(3),clear,
+-     &  xi,et,elconloc(*),plconloc(802),xk,xiso(20),yiso(20),
++     &  xi,et,elconloc(*),plconloc(802),xk,xiso(200),yiso(200),
+      &  plicon(0:2*npmat_,ntmat_,*),coords(3),
+      &  springarea(2),overlap,clearini(3,9,*),
+      &  reltime,weight,xsj2m(3),xs2m(3,7),shp2m(7,9),
+@@ -157,6 +157,13 @@
+          clear=clear-springarea(2)*(1.d0-reltime)
+       endif
+ !
++!     calculating the temperature difference across the contact
++!     area and the mean temperature for the determination of the
++!     pressure (tabular overclosure) and the conductance
++!
++      dtemp=t1lm-t1ls
++      tmean=(t1lm+t1ls)/2.d0
++!
+ !     pressure-overclosure relationship
+ !
+       if(int(elcon(3,1,imat)).eq.1) then
+@@ -190,7 +197,7 @@
+          call materialdata_sp(elcon,nelcon,imat,ntmat_,i,tmean,
+      &     elconloc,kode,plicon,nplicon,npmat_,plconloc,ncmat_)
+          overlap=-clear
+-         niso=int(plconloc(81))
++         niso=int(plconloc(801))
+          do i=1,niso
+             xiso(i)=plconloc(2*i-1)
+             yiso(i)=plconloc(2*i)
+@@ -206,13 +213,6 @@
+          endif
+       endif
+ !
+-!     calculating the temperature difference across the contact
+-!     area and the mean temperature for the determination of the
+-!     conductance
+-!
+-      dtemp=t1lm-t1ls
+-      tmean=(t1lm+t1ls)/2.d0
+-!
+ !     interpolating the material data according to temperature
+ !
+       call materialdata_sp(elcon,nelcon,imat,ntmat_,i,tmean,
+diff --git a/src/springforc_n2f.f b/src/springforc_n2f.f
+index 31b0ec0..eff7239 100644
+--- a/src/springforc_n2f.f
++++ b/src/springforc_n2f.f
+@@ -356,7 +356,7 @@ c     write(*,*) 'springforc_n2f.f',clear,springarea(1),stiff(1)
+               senergy=senergy+(xiso(i)-xiso(i-1))*
+      &             (yiso(i)+yiso(i-1))/2.d0
+             enddo
+-            senergy=senergy+(pres-xiso(niso))*yiso(niso)
++            senergy=senergy+(overlap-xiso(niso))*yiso(niso)
+           endif
+         else
+           xk=(yiso(id+1)-yiso(id))/(xiso(id+1)-xiso(id))
+diff --git a/src/springstiff_f2f.f b/src/springstiff_f2f.f
+index fc39b71..d0a61ec 100644
+--- a/src/springstiff_f2f.f
++++ b/src/springstiff_f2f.f
+@@ -17,7 +17,7 @@
+ !     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+ !
+       subroutine springstiff_f2f(xl,stiff,voldl,s,imat,elcon,nelcon,
+-     &  ncmat_,ntmat_,nope,lakonl,t1l,kode,elconloc,plicon,
++     &  ncmat_,ntmat_,nope,lakonl,kode,elconloc,plicon,
+      &  nplicon,npmat_,iperturb,springarea,nmethod,mi,ne0,
+      &  nstate_,xstateini,xstate,reltime,nasym,
+      &  jfaces,igauss,pslavsurf,pmastsurf,clearini,kscale)
+@@ -37,14 +37,14 @@
+      &  al(3),s(60,60),voldl(0:mi(2),*),pl(3,17),xn(3),
+      &  c1,c3,alpha,beta,elcon(0:ncmat_,ntmat_,*),xm(3),
+      &  fpu(3,3),xi,et,fnl(3),
+-     &  xs2(3,7),t1l,elconloc(*),plconloc(82),xk,stickslope,
+-     &  xiso(20),yiso(20),plicon(0:2*npmat_,ntmat_,*),
++     &  xs2(3,7),elconloc(*),plconloc(802),xk,stickslope,
++     &  xiso(200),yiso(200),plicon(0:2*npmat_,ntmat_,*),
+      &  springarea(2),t(3),tu(3,3),overlap,pres,dpresdoverlap,
+      &  xstate(nstate_,mi(1),*),xstateini(nstate_,mi(1),*),
+      &  um,dftdt(3,3),tp(3),te(3),ftrial(3),clear,
+      &  dftrial,dfnl,dfshear,dg,dte,alnew(3),dfn(3),reltime,
+      &  xsj2s(3),xs2s(3,7),shp2s(7,9),weight,pslavsurf(3,*),
+-     &  pmastsurf(6,*),clearini(3,9,*)
++     &  pmastsurf(6,*),clearini(3,9,*),t1ls,t1lm,tmean
+ !
+       iflag=1
+ !     
+@@ -183,12 +183,24 @@ c     &       kscale
+ !     
+ !        tabular overclosure
+ !
++!        mean temperature at the contact point
++!
++         t1ls=0.d0
++         do j=1,nopes
++            t1ls=t1ls+shp2s(4,j)*voldl(0,nopem+j)
++         enddo
++         t1lm=0.d0
++         do j=1,nopem
++            t1lm=t1lm+shp2m(4,j)*voldl(0,j)
++         enddo
++         tmean=(t1lm+t1ls)/2.d0
++!
+ !        interpolating the material data
+ !
+-         call materialdata_sp(elcon,nelcon,imat,ntmat_,i,t1l,
++         call materialdata_sp(elcon,nelcon,imat,ntmat_,i,tmean,
+      &     elconloc,kode,plicon,nplicon,npmat_,plconloc,ncmat_)
+          overlap=-clear
+-         niso=int(plconloc(81))
++         niso=int(plconloc(801))
+          do i=1,niso
+             xiso(i)=plconloc(2*i-1)
+             yiso(i)=plconloc(2*i)
+diff --git a/src/springstiff_f2f_th.f b/src/springstiff_f2f_th.f
+index 1181a29..d511b1c 100644
+--- a/src/springstiff_f2f_th.f
++++ b/src/springstiff_f2f_th.f
+@@ -39,7 +39,7 @@
+      &  al(3),s(60,60),voldl(0:mi(2),*),pl(3,17),xn(3),
+      &  alpha,beta,elcon(0:ncmat_,ntmat_,*),xm(3),
+      &  xi,et,dpresdoverlap,xs2(3,7),elconloc(*),plconloc(802),
+-     &  xk,temp(2),xiso(20),yiso(20),plicon(0:2*npmat_,ntmat_,*),d(2),
++     &  xk,temp(2),xiso(200),yiso(200),plicon(0:2*npmat_,ntmat_,*),d(2),
+      &  springarea(2),overlap,clear,timeend(2),reltime,
+      &  xsj2s(3),xs2s(3,7),shp2s(7,9),weight,pslavsurf(3,*),
+      &  pmastsurf(6,*),clearini(3,9,*),t1ls,t1lm,tmean,predef(2),
+@@ -147,6 +147,13 @@
+          clear=clear-springarea(2)*(1.d0-reltime)
+       endif
+ !
++!     calculating the temperature difference across the contact
++!     area and the mean temperature for the determination of the
++!     pressure (tabular overclosure) and the conductance
++!
++      dtemp=t1lm-t1ls
++      tmean=(t1lm+t1ls)/2.d0
++!
+ !     pressure-overclosure relationship
+ !
+       if(int(elcon(3,1,imat)).eq.1) then
+@@ -178,7 +185,7 @@
+          call materialdata_sp(elcon,nelcon,imat,ntmat_,i,tmean,
+      &     elconloc,kode,plicon,nplicon,npmat_,plconloc,ncmat_)
+          overlap=-clear
+-         niso=int(plconloc(81))
++         niso=int(plconloc(801))
+          do i=1,niso
+             xiso(i)=plconloc(2*i-1)
+             yiso(i)=plconloc(2*i)
+@@ -194,13 +201,6 @@
+          endif
+       endif
+ !
+-!     calculating the temperature difference across the contact
+-!     area and the mean temperature for the determination of the
+-!     conductance
+-!
+-      dtemp=t1lm-t1ls
+-      tmean=(t1lm+t1ls)/2.d0
+-!
+ !     interpolating the material data according to temperature
+ !
+       call materialdata_sp(elcon,nelcon,imat,ntmat_,i,tmean,
+diff --git a/src/sutherland_hodgman.f b/src/sutherland_hodgman.f
+index e677f3d..8820f7b 100644
+--- a/src/sutherland_hodgman.f
++++ b/src/sutherland_hodgman.f
+@@ -31,13 +31,23 @@
+       integer nvertex,nopes,ipe(*),ime(4,*),iactiveline(2,*),
+      &     nactiveline,itri,ifacem,i,ii,j,k,npg,id,
+      &     nodepg(*),ncvertex,node1,node2,modf,node,indexline,itwo, 
+-     &     insertl(3),ninsertl,node1loc,node2loc,node3loc
++     &     insertl(8),ninsertl,node1loc,node2loc,node3loc
+ !     
+       real*8 pvertex(3,*),xn(3),xl3sp(3,*),pa(3),pb(3),xinters(3),
+-     &     xcp(3),diff,dd,xlpgp(3,*),c_pvertex(3,13),t,cedge(3),
++     &     xcp(3),diff,dd,xlpgp(3,*),c_pvertex(3,40),t,cedge(3),
+      &     xtest(3),eplane
+ !     
+       data itwo /2/
++!     
++!     insertl: at most one line per clipping edge, i.e. npg entries;
++!     all polygon fields of the calling routines end at 8
++!     
++!     pvertex, c_pvertex: a clipping edge cuts off at least one vertex
++!     and creates at most two each time the slave polygon leaves the
++!     master side and comes back. This can happen nvertex/2 times if
++!     the slave polygon is not convex (quadratic slave face with sides
++!     which are bent inwards). With at most 8 slave vertices and 4
++!     clipping edges: 8 -> 12 -> 18 -> 27 -> 40
+ !     
+       nvertex=0
+       ninsertl=0
+@@ -108,8 +118,12 @@
+         endif
+         oldactive=.false.
+         call nidentk(iactiveline,indexline,nactiveline,id,itwo)
+-        if((id.gt.0).and.(iactiveline(1,id).eq.indexline)) then
+-          oldactive=.true.
++!     
++!     id=0: no entry; the test on id has to stand alone, since
++!     Fortran may evaluate both operands of .and.
++!     
++        if(id.gt.0) then
++          if(iactiveline(1,id).eq.indexline) oldactive=.true.
+         endif    
+         if(oldactive) then
+           nactiveline=nactiveline-1
+diff --git a/src/treatmasterface.f b/src/treatmasterface.f
+index 39de5eb..bd1d729 100644
+--- a/src/treatmasterface.f
++++ b/src/treatmasterface.f
+@@ -31,7 +31,9 @@
+      &     nactiveline,npg,i,j,k,nintpoint,
+      &     nodepg(*),modf,ifacem,num_of_tria
+ !     
+-      real*8 pvertex(3,13),xn(4),xl2s(3,*),p1(2),p2(2),pslavsurf(3,*),
++!     pvertex(3,40): see sutherland_hodgman.f
++!     
++      real*8 pvertex(3,40),xn(4),xl2s(3,*),p1(2),p2(2),pslavsurf(3,*),
+      &     xil,etl,p(3),dist,area,xlpg(3,8),al,err,xl3sp(3,*),
+      &     xlpgp(3,8),cgp(3),xit(3),etat(3),areaslav
+ !     
+diff --git a/src/treatmasterface_load.f b/src/treatmasterface_load.f
+index ae1593d..1db3d62 100644
+--- a/src/treatmasterface_load.f
++++ b/src/treatmasterface_load.f
+@@ -35,7 +35,9 @@
+      &     nodepg(*),modf,ifacem,num_of_tria,nelemload(2,*),iflag,
+      &     nload,nload_,nam,nelemm,id,iloadm,ifaces,iamload(2,*)
+ !     
+-      real*8 pvertex(3,13),xn(4),xl2m(3,*),p1(2),p2(2),x,y,z,
++!     pvertex(3,40): see sutherland_hodgman.f
++!     
++      real*8 pvertex(3,40),xn(4),xl2m(3,*),p1(2),p2(2),x,y,z,
+      &     pmastload(3,*),xil,etl,p(3),dist,area,xlpg(3,8),al,err,
+      &     xl3sp(3,*),xlpgp(3,8),cgp(3),xit(3),etat(3),
+      &     xload(2,*),xsj2(3),xs2(3,2),shp2(7,8)
+diff --git a/src/treatmasterface_mortar.f b/src/treatmasterface_mortar.f
+index a1eb38d..31f9206 100644
+--- a/src/treatmasterface_mortar.f
++++ b/src/treatmasterface_mortar.f
+@@ -61,7 +61,9 @@
+      &     nnodelem,ijk,nodem(*),modf,ifacem,num_of_tria,issurf,ii,
+      &     nipold
+ !     
+-      real*8 pvertex(3,13),xn(4),
++!     pvertex(3,40): see sutherland_hodgman.f
++!     
++      real*8 pvertex(3,40),xn(4),
+      &     xilm,etlm,xnl(3),clearance,p(3),dist,
+      &     xl2s(3,*),p1(3),p2(3),pslavsurf(3,*),
+      &     xil,etl,area,areax,areay,areaz,pmastsurf(2,*),
