@@ -1,0 +1,166 @@
+From: east_electric <opensource@eastelectric.ro>
+Subject: [PATCH] Implicit dynamics with contact: no limit from a period which does not exist
+
+The cause and the repair of checkimpacts.f were found by Simon-BLD
+(SimonBetlinski on the forum),
+https://github.com/Dhondtguido/CalculiX/issues/378
+The change of storecontactprop.f is mine.
+The change of calcenergy.f is mine too; the mismatch of the contact energy in
+2.24 was found by the same author, https://calculix.discourse.group/t/4392
+
+storecontactprop.f takes temax, the period of the contact springs, only from
+springs under pressure. It stays 0 if there are none. checkimpacts.f limits
+the next increment by 100*temax/tper = 0, so every increment has the smallest
+allowed size. Zero means here "no period known", not "very short period".
+With temax=0 only the growth of the increment is now limited, by the factors
+which are in the code already (1.01 and 1.1).
+
+A tied contact spring carries tension too, with the same stiffness, so its
+period 2*pi*sqrt(m/K) does not depend on the sign of the force. It is now taken
+into account in tension as well.
+
+Second defect, only in master, since ca981bc: resultsmech.f stores the energy
+of a face-to-face contact point at ener(.,1,ne0+igauss), behind the ne0
+structural elements. calcenergy.f reads it at ener(.,1,igauss), without ne0. It
+gets the energy density of structural elements instead, and the last points
+are missing. The balance of energy, which controls the increment, is wrong.
+calcenergy now receives ne0 and reads where the energy was stored.
+
+For master (ca981bc).
+
+No warranty.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+diff --git a/src/checkimpacts.f b/src/checkimpacts.f
+index 2f63887..7a1b210 100644
+--- a/src/checkimpacts.f
++++ b/src/checkimpacts.f
+@@ -134,8 +134,16 @@
+ !     Persistent Contact
+ !     
+             if(r_rel.gt.(-0.9d0*maxdecay))then
+-               sizemaxinc=max(fact*temax/tper,1.01d0*dtheta)
+-               sizemaxinc=min(sizemaxinc,100.d0*temax/tper)
++               if(temax.gt.0.d0) then
++                  sizemaxinc=max(fact*temax/tper,1.01d0*dtheta)
++                  sizemaxinc=min(sizemaxinc,100.d0*temax/tper)
++               else
++!
++!                 no contact spring carries a force (open gap): there
++!                 is no natural period, only limit the growth
++!
++                  sizemaxinc=1.01d0*dtheta
++               endif
+             else
+                sizemaxinc=max(temax/tper/10.d0,0.5d0*dtheta)
+                istab=1
+@@ -170,8 +178,16 @@
+ !     Persistent Contact
+ !     
+             if(r_rel.gt.(-0.9d0*maxdecay))then
+-               sizemaxinc=min(fact*temax/tper,1.1d0*dtheta)
+-               sizemaxinc=min(sizemaxinc,100.d0*temax/tper)
++               if(temax.gt.0.d0) then
++                  sizemaxinc=min(fact*temax/tper,1.1d0*dtheta)
++                  sizemaxinc=min(sizemaxinc,100.d0*temax/tper)
++               else
++!
++!                 no contact spring carries a force (open gap): there
++!                 is no natural period, only limit the growth
++!
++                  sizemaxinc=1.1d0*dtheta
++               endif
+             else
+                sizemaxinc=max(temax/tper/10.d0,0.5d0*dtheta)
+                istab=1
+diff --git a/src/storecontactprop.f b/src/storecontactprop.f
+index be3bb63..4e72c8d 100644
+--- a/src/storecontactprop.f
++++ b/src/storecontactprop.f
+@@ -170,7 +170,11 @@
+             endif
+          endif
+ !
+-         if(stx(4,1,nelem).gt.0.d0) temax=max(te,temax)
++!        a spring under pressure has a natural period; a tied spring
++!        (elcon(3,1,imat)=4) has the same period in tension
++!
++         if((stx(4,1,nelem).gt.0.d0).or.
++     &        (int(elcon(3,1,imat)).eq.4)) temax=max(te,temax)
+ !     
+       enddo                     ! loop over the contact elements
+ !     
+diff --git a/src/CalculiX.h b/src/CalculiX.h
+index b828199..196c7e2 100644
+--- a/src/CalculiX.h
++++ b/src/CalculiX.h
+@@ -380,7 +380,7 @@ void FORTRAN(calcenergy,(ITG *ipkon,char *lakon,ITG *kon,double *co,
+                          double *ener,ITG *mi,ITG *ne,double *thicke,
+                          ITG *ielmat,
+                          double *energy,ITG *ielprop,double *prop,ITG *nea,
+-                         ITG *neb,ITG *mortar));
++                         ITG *neb,ITG *mortar,ITG *ne0));
+ 
+ void FORTRAN(calcglobmastsurf,(ITG *ne,ITG *ipkon,ITG *kon,char *lakon,
+ 			       ITG *nk,char *set,ITG *istartset,ITG *iendset,
+diff --git a/src/calcenergy.f b/src/calcenergy.f
+index 587cc5d..eae2440 100644
+--- a/src/calcenergy.f
++++ b/src/calcenergy.f
+@@ -17,7 +17,7 @@
+ !     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+ !
+       subroutine calcenergy(ipkon,lakon,kon,co,ener,mi,ne,
+-     &     thicke,ielmat,energy,ielprop,prop,nea,neb,mortar)
++     &     thicke,ielmat,energy,ielprop,prop,nea,neb,mortar,ne0)
+ !
+ !     calculates the energy in a *DYNAMIC calculation
+ !
+@@ -27,7 +27,7 @@
+ !
+       integer ipkon(*),nelem,kon(*),mi(*),nope,indexe,i,j,k,igauss,
+      &  konl(20),mint3d,jj,iflag,ne,ki,kl,ilayer,nlayer,kk,mortar,
+-     &  nopes,ielmat(mi(3),*),mint2d,null,ielprop(*),nea,neb
++     &  nopes,ielmat(mi(3),*),mint2d,null,ielprop(*),nea,neb,ne0
+ !
+       real*8 ener(2,mi(1),*),enerinttot,enerint,co(3,*),prop(*),
+      &  xl(3,20),xi,et,ze,xsj,shp(4,20),weight,enerkintot,enerkin,
+@@ -192,9 +192,13 @@
+                enerelc=ener(1,1,nelem)
+                enervic=ener(2,1,nelem)
+              elseif(mortar.eq.1) then
++!
++!              the energy of the contact elements is stored by
++!              resultsmech.f behind the ne0 structural elements
++!
+                igauss=kon(indexe+kon(ipkon(nelem))+1)
+-               enerelc=ener(1,1,igauss)
+-               enervic=ener(2,1,igauss)
++               enerelc=ener(1,1,ne0+igauss)
++               enervic=ener(2,1,ne0+igauss)
+              endif
+             else
+                enerint=ener(1,1,nelem)
+diff --git a/src/results.c b/src/results.c
+index fd0537d..a0c793e 100644
+--- a/src/results.c
++++ b/src/results.c
+@@ -414,7 +414,7 @@ void results(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne,
+ 
+     ipkon1=ipkon;lakon1=lakon;kon1=kon;co1=co;ener1=ener;mi1=mi;
+     ne1=ne;thicke1=thicke;ielmat1=ielmat;ielprop1=ielprop;
+-    prop1=prop;mortar1=mortar;
++    prop1=prop;mortar1=mortar;ne01=ne0;
+ 
+     /* calculating the energy */
+ 	
+@@ -552,7 +552,7 @@ void *calcenergymt(ITG *i){
+ 
+   FORTRAN(calcenergy,(ipkon1,lakon1,kon1,co1,ener1,mi1,ne1,
+ 		      thicke1,ielmat1,&energy1[indexenergy],
+-		      ielprop1,prop1,&nea,&neb,mortar1));
++		      ielprop1,prop1,&nea,&neb,mortar1,ne01));
+ 
+   return NULL;
+ }

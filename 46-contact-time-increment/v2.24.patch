@@ -1,0 +1,84 @@
+From: east_electric <opensource@eastelectric.ro>
+Subject: [PATCH] Implicit dynamics with contact: no limit from a period which does not exist
+
+The cause and the repair of checkimpacts.f were found by Simon-BLD
+(SimonBetlinski on the forum),
+https://github.com/Dhondtguido/CalculiX/issues/378
+The change of storecontactprop.f is mine.
+
+storecontactprop.f takes temax, the period of the contact springs, only from
+springs under pressure. It stays 0 if there are none. checkimpacts.f limits
+the next increment by 100*temax/tper = 0, so every increment has the smallest
+allowed size. Zero means here "no period known", not "very short period".
+With temax=0 only the growth of the increment is now limited, by the factors
+which are in the code already (1.01 and 1.1).
+
+A tied contact spring carries tension too, with the same stiffness, so its
+period 2*pi*sqrt(m/K) does not depend on the sign of the force. It is now taken
+into account in tension as well.
+
+For v2.24 (57a4e71). Master needs one change more, see the other file.
+
+No warranty.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+diff --git a/src/checkimpacts.f b/src/checkimpacts.f
+index 2f63887..7a1b210 100644
+--- a/src/checkimpacts.f
++++ b/src/checkimpacts.f
+@@ -134,8 +134,16 @@
+ !     Persistent Contact
+ !     
+             if(r_rel.gt.(-0.9d0*maxdecay))then
+-               sizemaxinc=max(fact*temax/tper,1.01d0*dtheta)
+-               sizemaxinc=min(sizemaxinc,100.d0*temax/tper)
++               if(temax.gt.0.d0) then
++                  sizemaxinc=max(fact*temax/tper,1.01d0*dtheta)
++                  sizemaxinc=min(sizemaxinc,100.d0*temax/tper)
++               else
++!
++!                 no contact spring carries a force (open gap): there
++!                 is no natural period, only limit the growth
++!
++                  sizemaxinc=1.01d0*dtheta
++               endif
+             else
+                sizemaxinc=max(temax/tper/10.d0,0.5d0*dtheta)
+                istab=1
+@@ -170,8 +178,16 @@
+ !     Persistent Contact
+ !     
+             if(r_rel.gt.(-0.9d0*maxdecay))then
+-               sizemaxinc=min(fact*temax/tper,1.1d0*dtheta)
+-               sizemaxinc=min(sizemaxinc,100.d0*temax/tper)
++               if(temax.gt.0.d0) then
++                  sizemaxinc=min(fact*temax/tper,1.1d0*dtheta)
++                  sizemaxinc=min(sizemaxinc,100.d0*temax/tper)
++               else
++!
++!                 no contact spring carries a force (open gap): there
++!                 is no natural period, only limit the growth
++!
++                  sizemaxinc=1.1d0*dtheta
++               endif
+             else
+                sizemaxinc=max(temax/tper/10.d0,0.5d0*dtheta)
+                istab=1
+diff --git a/src/storecontactprop.f b/src/storecontactprop.f
+index be3bb63..4e72c8d 100644
+--- a/src/storecontactprop.f
++++ b/src/storecontactprop.f
+@@ -170,7 +170,11 @@
+             endif
+          endif
+ !
+-         if(stx(4,1,nelem).gt.0.d0) temax=max(te,temax)
++!        a spring under pressure has a natural period; a tied spring
++!        (elcon(3,1,imat)=4) has the same period in tension
++!
++         if((stx(4,1,nelem).gt.0.d0).or.
++     &        (int(elcon(3,1,imat)).eq.4)) temax=max(te,temax)
+ !     
+       enddo                     ! loop over the contact elements
+ !     
