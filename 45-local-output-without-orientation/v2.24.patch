@@ -1,0 +1,151 @@
+From: east_electric <opensource@eastelectric.ro>
+Subject: [PATCH] *EL FILE, GLOBAL=NO: store elements without orientation again
+
+The cause and the repair of extrapolate.f were found by sandervdbroek,
+https://github.com/Dhondtguido/CalculiX/issues/368
+
+With GLOBAL=NO and an *ORIENTATION in the deck, an element without an
+orientation has its local system equal to the global one. Since commit 428d10e
+the test in extrapolate.f consists of two nested ifs, and the else for the
+global system belongs to the outer one. For such an element nothing is stored
+in "field"; the nodes then get what the element before it left there, or
+memory which was never set.
+
+ilocal=1 now means: this element has an orientation, or it is a composite. All
+other elements use the global branch, as before 428d10e. The array ielorien is
+only allocated if the deck has orientations. It is therefore read inside a
+separate if and not in one combined condition, because Fortran does not
+promise to stop at the first false part.
+
+extrapolate_se.f and extrapolatefem.f have the same nested test and are
+changed in the same way.
+
+For v2.24 (57a4e71) and master (ca981bc); the three files are the same in both.
+
+No warranty.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+diff --git a/src/extrapolate.f b/src/extrapolate.f
+index 1810584..7cc2156 100644
+--- a/src/extrapolate.f
++++ b/src/extrapolate.f
+@@ -40,7 +40,7 @@
+       character*8 lakon(*),lakonl
+ !     
+       integer ipkon(*),inum(*),kon(*),mi(*),ne,indexe,nope,
+-     &     nonei20(3,12),nfield,nonei10(3,6),nk,i,j,k,l,ndim,
++     &     nonei20(3,12),nfield,nonei10(3,6),nk,i,j,k,l,ndim,ilocal,
+      &     nonei15(3,9),iorienloc,iorien,ielorien(mi(3),*),konl,
+      &     mint3d,m,iflag,jj,ll,ielmat(mi(3),*),ielprop(*),
+      &     nlayer,nopeexp,ilayer,kk,mint2d,nopes,kl,ki,null,
+@@ -424,8 +424,19 @@
+ !     calculation of the integration point coordinates for
+ !     output in the local system
+ !     
++!     ilocal=1: the element has an orientation (ielorien is only
++!     allocated if there are orientations)
++!
++        ilocal=0
+         if(iorienloc.ne.0) then
+-          if((lakonl(7:8).eq.'LC').or.(ielorien(1,i).ne.0)) then
++          if(lakonl(7:8).eq.'LC') then
++            ilocal=1
++          elseif(ielorien(1,i).ne.0) then
++            ilocal=1
++          endif
++        endif
++!
++        if(ilocal.eq.1) then
+ !     
+             if(lakonl(7:8).ne.'LC') then
+               iorien=max(0,ielorien(1,i))
+@@ -849,7 +860,6 @@ c     Bernhardi end
+                 enddo
+               enddo
+             endif
+-          endif
+         else
+ !     
+ !     storage in global coordinates
+diff --git a/src/extrapolate_se.f b/src/extrapolate_se.f
+index a4b384c..0f24e79 100644
+--- a/src/extrapolate_se.f
++++ b/src/extrapolate_se.f
+@@ -38,7 +38,7 @@
+       character*8 lakon(*),lakonl
+ !     
+       integer ipkon(*),inum(*),kon(*),mi(*),ne,indexe,nope,
+-     &     nonei20(3,12),nfield,nonei10(3,6),nk,i,j,k,l,ndim,
++     &     nonei20(3,12),nfield,nonei10(3,6),nk,i,j,k,l,ndim,ilocal,
+      &     nonei15(3,9),iorienloc,iorien,ielorien(mi(3),*),konl,
+      &     mint3d,m,iflag,jj,ll,ielmat(mi(3),*),ielprop(*),
+      &     nlayer,nopeexp,ilayer,kk,mint2d,nopes,kl,ki,null,
+@@ -429,8 +429,19 @@
+ !     calculation of the integration point coordinates for
+ !     output in the local system
+ !     
++!     ilocal=1: the element has an orientation (ielorien is only
++!     allocated if there are orientations)
++!
++        ilocal=0
+         if(iorienloc.ne.0) then
+-          if((lakonl(7:8).eq.'LC').or.(ielorien(1,i).ne.0)) then
++          if(lakonl(7:8).eq.'LC') then
++            ilocal=1
++          elseif(ielorien(1,i).ne.0) then
++            ilocal=1
++          endif
++        endif
++!
++        if(ilocal.eq.1) then
+ !     
+             if(lakonl(7:8).ne.'LC') then
+               iorien=max(0,ielorien(1,i))
+@@ -852,7 +863,6 @@ c     Bernhardi end
+                 enddo
+               enddo
+             endif
+-          endif
+         else
+ !     
+ !     storage in global coordinates
+diff --git a/src/extrapolatefem.f b/src/extrapolatefem.f
+index ac9ee83..3fc295c 100644
+--- a/src/extrapolatefem.f
++++ b/src/extrapolatefem.f
+@@ -30,7 +30,7 @@
+       character*8 lakon(*),lakonl
+ !     
+       integer ipkon(*),inum(*),kon(*),mi(*),ne,indexe,nope,
+-     &     nfield,nk,i,j,k,l,ndim,
++     &     nfield,nk,i,j,k,l,ndim,ilocal,
+      &     iorienloc,iorien,ielorien(mi(3),*),konl,
+      &     mint3d,m,iflag
+ !     
+@@ -99,8 +99,15 @@
+ !     calculation of the integration point coordinates for
+ !     output in the local system
+ !     
+-        if(iorienloc.ne.0)then
+-          if(ielorien(1,i).ne.0) then
++!     ilocal=1: the element has an orientation (ielorien is only
++!     allocated if there are orientations)
++!
++        ilocal=0
++        if(iorienloc.ne.0) then
++          if(ielorien(1,i).ne.0) ilocal=1
++        endif
++!
++        if(ilocal.eq.1) then
+ !     
+             iorien=ielorien(1,i)
+ !     
+@@ -247,7 +254,6 @@
+                 enddo
+               enddo
+             endif
+-          endif
+         else
+ !     
+ !     storage in global coordinates
