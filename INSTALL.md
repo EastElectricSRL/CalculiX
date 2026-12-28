@@ -96,6 +96,18 @@ To build CalculiX with Inrias official PaStiX v6.4.0, configure the build with `
 
 __Note:__ PaStiX is only tested with 64-bit integer support, so use the ILP64-flavored presets `gnu-ilp64` or `intel-llvm-ilp64` and make sure the dependencies you provide to the build also support 64-bit integers.
 
+#### 2.2.4 External solvers (plugins)
+
+__Early draft:__ this is a proposal, not a part of the official CalculiX. See `doc/solverplugin.md`.
+
+Other solvers can be connected without changing CalculiX. The solver is put in a shared library, and the environment variable `CCX_SOLVER_PLUGIN` contains the full path of this library when CalculiX is started. At least one of the solvers above is still needed: it takes over if the plugin does not solve a system. How to write a plugin is explained in `doc/solverplugin.md`.
+
+__Open point:__ whether the plugin is chosen with the environment variable, with a parameter in the input deck, or with both, is not decided. This version uses the variable.
+
+Two small examples, one direct and one iterative solver, are built with `-DPLUGIN_EXAMPLES=ON`, or with `make` in `test/solverplugin`. With the old Makefiles CalculiX is linked with `-ldl`.
+
+__Note:__ Plugins have been tested on Linux only.
+
 ### 2.3 Dependencies in non-standard paths
 
 If you have some of the dependencies installed manually into non-standard paths, CMake might not be able to find them on its own. In such cases, you can specify the path(s) to their installation(s) directly in the call to CMake, for example:

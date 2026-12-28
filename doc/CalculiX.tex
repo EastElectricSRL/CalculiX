@@ -138,6 +138,53 @@ Examples:
   CCX\_NPROC\_RESULTS to 1.
 \end{itemize}
 
+\section{How to connect an external equation solver \label{solverplugin}}
+
+An equation solver which is not part of CalculiX can be connected without
+changing CalculiX. The solver is put in a shared library, called plugin. The
+full path of the library is assigned to the environment variable
+CCX\_SOLVER\_PLUGIN, e.g. in Linux by ``export
+CCX\_SOLVER\_PLUGIN=/home/me/libmysolver.so'', before CalculiX is started.
+(Open point: a parameter in the input deck instead of the variable, or both.)
+
+The plugin is asked for each system of equations for which SPOOLES, PARDISO or
+PaStiX would be used according to the input deck (cavity radiation and massless
+contact excepted). If the plugin declines the system or fails, the solver of the
+input deck solves it. The output shows which solver was used.
+
+There are two kinds of plugins:
+\begin{itemize}
+\item direct: the matrix is factorized. Such a plugin is used for all
+  procedures. The factors are kept if many solutions with the same matrix are
+  needed, e.g. for *FREQUENCY and *BUCKLE.
+\item iterative: each solution is a complete iteration. Such a plugin is only
+  used for matrices with one right hand side, e.g. for *STATIC. For the other
+  procedures the solver of the input deck is used.
+\end{itemize}
+
+CalculiX checks each solution $x$ of the system $Ax=b$ by calculating
+\begin{equation}
+\max_i \frac{|b-Ax|_i}{(|A||x|+|b|)_i}.
+\end{equation}
+It is accepted if this value does not exceed $10^{-12}$. If it does, at most
+three corrections are calculated with the plugin. In rows in which all terms are
+only rounding error, a residual of $10^{-15}$ of the terms of the connected rows
+is accepted too. If a plugin fails after its factors have been used for some
+solutions, e.g. in the middle of a frequency calculation, this version stops with
+a message (open point: start the eigenvalue calculation again with the solver of
+the input deck). Notice that this check does not
+detect missing supports: a direct plugin has to report a singular matrix, an
+iterative plugin usually cannot do so.
+
+Each plugin gets the matrix, the undeformed coordinates of the nodes and the
+equation number of each node and direction. A direct solver needs only the
+matrix. An iterative solver can use the rest to construct the rigid body modes
+for its preconditioner.
+
+The interface is defined in the file solverplugin.h. The guide solverplugin.md
+in the documentation directory explains how to write a plugin, with one direct
+and one iterative example.
+
 
 
 \section{Units}
