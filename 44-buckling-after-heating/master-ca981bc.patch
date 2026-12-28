@@ -1,0 +1,50 @@
+Author of the change: sandervdbroek, https://github.com/Dhondtguido/CalculiX/issues/296
+Title: *BUCKLE with PERTURBATION after a heated step: no base thermal strain in the buckling load
+
+The cause and this change are from issue 296 by sandervdbroek. Mine is only
+the comment in the code.
+
+For the buckling load arpackbu.c calls results() with the displacements v of
+this load alone, but with t0 (initial) and t1old (end of the previous step) as
+temperatures. results() then subtracts the thermal strain alpha*(t1old-t0),
+which is not in v. This gives the false stress -E*alpha*dT/(1-2*nu) in all
+normal directions. It enters the stress stiffness of the buckling load and is
+multiplied by the buckling factor.
+With t1old for both temperatures the thermal strain is zero and the material
+data are still taken at t1old, as in arpack.c. The same is done for the stresses
+of the buckling modes. The stresses of the previous step are not changed; they
+enter through sti.
+
+For v2.24 (57a4e71) and master (ca981bc); the file is the same in both.
+
+No warranty.
+---
+diff --git a/src/arpackbu.c b/src/arpackbu.c
+index 661b26a..52678f9 100644
+--- a/src/arpackbu.c
++++ b/src/arpackbu.c
+@@ -390,9 +390,14 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
+ 	    islavquadel,aut,irowt,jqt,&mortartrafoflag,
+ 	    &intscheme,physcon,dam,damn,iponoel);}
+   else{
++
++    /* the thermal strain of the previous step belongs to the initial
++       state: t1old as initial and as current temperature gives the
++       material data at that temperature, but no thermal strain */
++
+     results(co,nk,kon,ipkon,lakon,ne,v,stn,inum,
+ 	    stx,elcon,nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,
+-	    ielorien,norien,orab,ntmat_,t0,t1old,ithermal,
++	    ielorien,norien,orab,ntmat_,t1old,t1old,ithermal,
+ 	    prestr,iprestr,filab,eme,emn,een,iperturb,
+ 	    f,fn,nactdof,&iout,qa,vold,b,nodeboun,
+ 	    ndirboun,xboun,nboun,ipompc,
+@@ -813,7 +818,7 @@ void arpackbu(double *co, ITG *nk, ITG *kon, ITG *ipkon, char *lakon,
+       results(co,nk,kon,ipkon,lakon,ne,v,stn,inum,
+ 	      stx,elcon,
+ 	      nelcon,rhcon,nrhcon,alcon,nalcon,alzero,ielmat,ielorien,
+-	      norien,orab,ntmat_,t0,t1old,ithermal,
++	      norien,orab,ntmat_,t1old,t1old,ithermal,
+ 	      prestr,iprestr,filab,eme,emn,een,iperturb,
+ 	      f,fn,nactdof,&iout,qa,vold,&z[lint],
+ 	      nodeboun,ndirboun,xboun,nboun,ipompc,
