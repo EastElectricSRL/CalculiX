@@ -25,4 +25,4 @@
 
 **Check.** `beam_turned_section.inp`, tip by hand: U1 = 0, U2 = -0.02857. ccx 2.22 and 2.24 give U1 = 0.0495; patched U1 = 0, U2 = -0.02857.
 
-**Limits.** **Results change:** in NLGEOM a prescribed rotation is now a rotation vector, as for `*RIGID BODY`. Not solved: with a round or elliptic section only 71 to 76 % of a prescribed rotation arrives, as before ([topic 1286](https://calculix.discourse.group/t/1286)). Without [23-restart-moments-axisymmetric](../23-restart-moments-axisymmetric/README.md) a restart file written after a new moment in an NLGEOM step can crash ccx when it is read.
+**Limits.** **Results change:** in NLGEOM a prescribed rotation is now a rotation vector, as for `*RIGID BODY`. With a round or elliptic section only 71 to 76 % of a prescribed rotation arrives, as before ([topic 1286](https://calculix.discourse.group/t/1286)); [53-round-beam-section](../53-round-beam-section/README.md) solves this. Without [23-restart-moments-axisymmetric](../23-restart-moments-axisymmetric/README.md) a restart file written after a new moment in an NLGEOM step can crash ccx when it is read.
