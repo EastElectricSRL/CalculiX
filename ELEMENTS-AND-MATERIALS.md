@@ -1,6 +1,6 @@
 # CalculiX elements and material models, with pictures
 
-**Version 1.0, 31 December 2026, 13:29 (UTC+2).** The [patch manual](MANUAL.md) and the [guide with pictures](ELEMENTS-AND-MATERIALS.md) always have the same version. What changed: [What is new](#what-is-new).
+**Version 1.1, 31 December 2026, 13:55 (UTC+2).** The [patch manual](MANUAL.md) and the [guide with pictures](ELEMENTS-AND-MATERIALS.md) always have the same version. What changed: [What is new](#what-is-new).
 
 To read or print it in one piece: [this guide as PDF](ELEMENTS-AND-MATERIALS.pdf).
 
@@ -49,6 +49,10 @@ The newest version is at the top. This page is the same in the [patch manual](MA
 - The version number changes with every change of the content, in either document. If the number is the same, nothing has changed.
 - For every version the page says which patches are new, corrected or dropped, and which numbers changed from W to a final one.
 - If a patch that you already use was corrected, it is named here with the reason.
+
+### Version 1.1, 31 December 2026, 13:55 (UTC+2)
+
+- Authors added in the manual: oursland and gebab88 at [W55](MANUAL.md#w55), mishal0488, 3rav and fgr at the new elements. No patch has changed.
 
 ### Version 1.0, 31 December 2026, 13:29 (UTC+2)
 

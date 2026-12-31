@@ -1,6 +1,6 @@
 # Patches for CalculiX, by chapter
 
-**Version 1.0, 31 December 2026, 13:29 (UTC+2).** The [patch manual](MANUAL.md) and the [guide with pictures](ELEMENTS-AND-MATERIALS.md) always have the same version. What changed: [What is new](#what-is-new).
+**Version 1.1, 31 December 2026, 13:55 (UTC+2).** The [patch manual](MANUAL.md) and the [guide with pictures](ELEMENTS-AND-MATERIALS.md) always have the same version. What changed: [What is new](#what-is-new).
 
 Look for your kind of model, then for the symptom. Each patch that is available here has its own page with the cause, a small deck, the right value and the limits.
 
@@ -54,6 +54,10 @@ The newest version is at the top. This page is the same in the [patch manual](MA
 - The version number changes with every change of the content, in either document. If the number is the same, nothing has changed.
 - For every version the page says which patches are new, corrected or dropped, and which numbers changed from W to a final one.
 - If a patch that you already use was corrected, it is named here with the reason.
+
+### Version 1.1, 31 December 2026, 13:55 (UTC+2)
+
+- Authors added in the manual: oursland and gebab88 at [W55](#w55), mishal0488, 3rav and fgr at the new elements. No patch has changed.
 
 ### Version 1.0, 31 December 2026, 13:29 (UTC+2)
 
@@ -289,7 +293,7 @@ Here an incorrect result often comes without a message: always compare the sum o
 | <a id="p31"></a>31 | [mohr-coulomb-zero-dilatancy](31-mohr-coulomb-zero-dilatancy/README.md) | `*MOHR COULOMB` with dilatancy angle 0: unneeded stop, "too many cutbacks" | available here: [2.24](31-mohr-coulomb-zero-dilatancy/v2.24.patch), [master](31-mohr-coulomb-zero-dilatancy/master-ca981bc.patch) | [pull request 184](https://github.com/Dhondtguido/CalculiX/pull/184) |
 | <a id="p38"></a>38 | [sdv-output-linear-static](38-sdv-output-linear-static/README.md) | SDV on `*EL FILE` in linear steps: crash. Two files | available here: [2.24](38-sdv-output-linear-static/v2.24.patch), [master](38-sdv-output-linear-static/master-ca981bc.patch) | [pull request 234](https://github.com/Dhondtguido/CalculiX/pull/234) |
 | <a id="w54"></a>W54 | kinematic-hardening-linear | `*PLASTIC, HARDENING=KINEMATIC` or `COMBINED` without NLGEOM: incorrect stresses | not yet available | [#315](https://github.com/Dhondtguido/CalculiX/issues/315) |
-| <a id="w55"></a>W55 | mohr-coulomb-return | `*MOHR COULOMB`: unloading, hardening, uniaxial loading, the apex and friction angle 0 | not yet available | [PR 184](https://github.com/Dhondtguido/CalculiX/pull/184), [PR 350](https://github.com/Dhondtguido/CalculiX/pull/350) |
+| <a id="w55"></a>W55 | mohr-coulomb-return | `*MOHR COULOMB`: unloading, hardening, uniaxial loading, the apex and friction angle 0 | not yet available | [PR 184](https://github.com/Dhondtguido/CalculiX/pull/184) by oursland, [PR 350](https://github.com/Dhondtguido/CalculiX/pull/350) by gebab88 |
 | <a id="w56"></a>W56 | norton-creep | `*CREEP`: incorrect with units of Pa, stop with large increments | not yet available | [#314](https://github.com/Dhondtguido/CalculiX/issues/314), [#324](https://github.com/Dhondtguido/CalculiX/issues/324), [forum 4304](https://calculix.discourse.group/t/4304) |
 | <a id="w57"></a>W57 | ortho-nlgeom-orientation | Orthotropic plasticity with `*ORIENTATION` and NLGEOM: rotated twice | not yet available |  |
 | <a id="w58"></a>W58 | orthotropic-initial-stress | Orthotropic plasticity or creep with initial stresses and without `*ORIENTATION`: stop, "too many cutbacks" | not yet available |  |
@@ -446,11 +450,11 @@ These are additions, not corrections. The existing elements stay as they are, so
 | <a id="w117"></a>W117 | C3D8B | brick for nearly incompressible materials (mean dilatation) |
 | [W117](#w117) (C3D10H), <a id="w198"></a>W198 (C3D4H) | C3D10H, C3D4H | tetrahedra with pressure, for rubber |
 | <a id="w118"></a>W118 | US4 | 4-node shell, not expanded |
-| <a id="w199"></a>W199 (B31T), [W118](#w118) (B31TW) | B31T, B31TW | beams with profiles; B31T is from [PR 345](https://github.com/Dhondtguido/CalculiX/pull/345), B31TW adds warping |
+| <a id="w199"></a>W199 (B31T), [W118](#w118) (B31TW) | B31T, B31TW | beams with profiles; B31T is from [PR 345](https://github.com/Dhondtguido/CalculiX/pull/345) by mishal0488, B31TW adds warping |
 | <a id="w119"></a>W119 | UBUSH | elastic connection with 6 stiffnesses |
 | [W119](#w119) | UMASS | mass with rotary inertia |
 | <a id="w200"></a>W200 | USC8 | solid-like shell with layers |
-| <a id="w201"></a>W201 | C3D5, C3D13 | pyramids, names as in [PR 130](https://github.com/Dhondtguido/CalculiX/pull/130) |
+| <a id="w201"></a>W201 | C3D5, C3D13 | pyramids, names as in [PR 130](https://github.com/Dhondtguido/CalculiX/pull/130) by 3rav, after fgr |
 | <a id="w202"></a>W202 | UINF8 | infinite element |
 | <a id="w203"></a>W203 | UGK8 | gasket |
 
