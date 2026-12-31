@@ -69,7 +69,7 @@ These values are from x86_64 with one thread. On aarch64, and with 4 threads, 2.
 **Further tests.**
 
 - This change alone in the official source, 2.24 and master, Linux aarch64: 145 small decks with 1 and 4 threads, all as expected. In the full test suite (one thread) two decks change: `equrem4` by 3E-8 of its largest value, and `beammix` by 6E-9 of its largest stress.
-- On top of patches 01 to 27, Linux x86_64 only: in the full test suite only `equrem4` changes. This set had patch 12 before its correction of 28 December, pull request 357 and one patch for round beams that is not published yet. I did not compile it together with 28 and 29; these change other files.
+- On top of patches 01 to 27, Linux x86_64 only: in the full test suite only `equrem4` changes. This set had patch 12 before its correction of 28 December, pull request 357 (now patch 54) and one patch for round beams that is not published yet. I did not compile it together with 28 and 29; these change other files.
 - AddressSanitizer, 139 small decks, this change alone in 2.24, aarch64: no memory error.
 
 **Limits.**
