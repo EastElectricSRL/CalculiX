@@ -19,7 +19,7 @@
 
 **Check.** `shell_ring.inp`, displacement under the load, by hand 0.4836. ccx 2.22 and 2.24 give 0.0066; patched 0.4838.
 
-**The same ring in four preprocessors.** Displacement under the load in mm, thin ring theory 0.4836. Solver: master `ca981bc`, without patches and with all published patches.
+**The same ring in four preprocessors.** Displacement under the load in mm, thin ring theory 0.4836. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
 
 | Model | Element | Without patches | With patches |
 |---|---|---|---|

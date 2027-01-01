@@ -27,11 +27,14 @@ The two `if` are nested on purpose. Fortran may evaluate both sides of an `.and.
 | Model | Element | Without patches | With patches |
 |---|---|---|---|
 | [AI-written deck](preprocessors/ai-written.inp) | C3D8I | 0 | 20.000 |
+| [FreeCAD 1.1.4](preprocessors/freecad-1.1.4.inp) | C3D4 | 0 | 20.000 |
 | [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | C3D8 | 0 | 20.000 |
 | [Mecway 37](preprocessors/mecway-37.inp) | C3D8I | 20.000 | 20.000 |
 | [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | C3D8I | 0 | 20.000 |
 
-Mecway writes friction only together with a stick slope, so its deck does not need this patch. The FreeCAD 1.1.4 model has a mesh of tetrahedra and does not converge, without and with the patches; it is not in the table.
+Mecway writes friction only together with a stick slope, so its deck does not need this patch.
+
+In FreeCAD I left a gap of 0.001 mm between the two parts and set `Adjust` to 0.002 mm. FreeCAD finds the contact faces by their position: if the parts touch exactly, it writes the faces of both parts into both surfaces, and ccx does not converge. My first FreeCAD model had no gap.
 
 The decks are as the programs write them; I built the models with scripts. Gmsh makes the mesh ([contact.geo](preprocessors/contact.geo)), the rest of that deck is AI-written. PrePoMax writes `Solver=Pardiso`: I removed it for this run, because my ccx has no PARDISO. Mecway writes metres.
 
