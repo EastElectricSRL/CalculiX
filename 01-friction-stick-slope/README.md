@@ -22,4 +22,17 @@ The two `if` are nested on purpose. Fortran may evaluate both sides of an `.and.
 | 2.24, master | 0 | 0 |
 | patched | 10.5 | 20 |
 
+**The same contact in the preprocessors.** A block of 10 x 10 x 5 mm is pressed with 1 MPa on a fixed plate and moved by 0.05 mm, friction coefficient 0.2. Tangential force in N, Coulomb's law 20. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
+
+| Model | Element | Without patches | With patches |
+|---|---|---|---|
+| [AI-written deck](preprocessors/ai-written.inp) | C3D8I | 0 | 20.000 |
+| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | C3D8 | 0 | 20.000 |
+| [Mecway 37](preprocessors/mecway-37.inp) | C3D8I | 20.000 | 20.000 |
+| [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | C3D8I | 0 | 20.000 |
+
+Mecway writes friction only together with a stick slope, so its deck does not need this patch. The FreeCAD 1.1.4 model has a mesh of tetrahedra and does not converge, without and with the patches; it is not in the table.
+
+The decks are as the programs write them; I built the models with scripts. Gmsh makes the mesh ([contact.geo](preprocessors/contact.geo)), the rest of that deck is AI-written. PrePoMax writes `Solver=Pardiso`: I removed it for this run, because my ccx has no PARDISO. Mecway writes metres.
+
 **Limits.** Not changed: a mortar or massless pair that is switched to penalty contact later, and a restart file written without the patch. Without the patch, give the stick slope in the deck.

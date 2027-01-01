@@ -1,0 +1,42 @@
+** cantilever beam along z, L=100, square section 10 x 10 turned 30 degrees, tip rotation 0.01 rad about x
+*NODE, NSET=NALL
+1, 0., 0., 0
+2, 0., 0., 10
+3, 0., 0., 20
+4, 0., 0., 30
+5, 0., 0., 40
+6, 0., 0., 50
+7, 0., 0., 60
+8, 0., 0., 70
+9, 0., 0., 80
+10, 0., 0., 90
+11, 0., 0., 100
+*ELEMENT, TYPE=B32R, ELSET=E
+1, 1, 2, 3
+2, 3, 4, 5
+3, 5, 6, 7
+4, 7, 8, 9
+5, 9, 10, 11
+*MATERIAL, NAME=M
+*ELASTIC
+210000., 0.
+*DENSITY
+7.8E-9
+*BEAM SECTION, ELSET=E, MATERIAL=M, SECTION=RECT
+10., 10.
+0.866025403784, 0.5, 0.
+*NSET, NSET=FIX
+1
+*NSET, NSET=TIP
+11
+*BOUNDARY
+FIX, 1, 6
+*STEP
+*STATIC
+*BOUNDARY
+TIP, 4, 4, 0.01
+*NODE PRINT, NSET=TIP
+U
+*NODE FILE, OUTPUT=3D
+U, RF
+*END STEP

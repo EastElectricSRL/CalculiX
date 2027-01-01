@@ -1,0 +1,40 @@
+** mesh by gmsh 4.15.0 (beam.geo); the other cards are AI-written
+*NODE, NSET=NALL
+1, 0, 0, 0
+2, 0, 0, 100
+3, 0, 0, 20
+4, 0, 0, 40
+5, 0, 0, 60
+6, 0, 0, 80
+7, 0, 0, 10
+8, 0, 0, 30
+9, 0, 0, 50
+10, 0, 0, 70
+11, 0, 0, 90
+*ELEMENT, TYPE=B32R, ELSET=E
+3, 1, 7, 3
+4, 3, 8, 4
+5, 4, 9, 5
+6, 5, 10, 6
+7, 6, 11, 2
+*NSET, NSET=FIX
+1,
+*NSET, NSET=TIP
+2,
+*MATERIAL, NAME=M
+*ELASTIC
+210000., 0.
+*DENSITY
+7.8E-9
+*BEAM SECTION, ELSET=E, MATERIAL=M, SECTION=RECT
+10., 10.
+0.866025403784, 0.5, 0.
+*BOUNDARY
+FIX, 1, 6
+*STEP
+*STATIC
+*BOUNDARY
+TIP, 4, 4, 0.01
+*NODE FILE, OUTPUT=3D
+U, RF
+*END STEP

@@ -1,0 +1,145 @@
+** written by FreeCAD inp file writer for CalculiX,Abaqus meshes
+** highest dimension mesh elements only.
+
+** Nodes
+*Node, NSET=Nall
+1, 0, 0, 0
+2, 0, 0, 100
+3, 0, 0, 20
+4, 0, 0, 40
+5, 0, 0, 60
+6, 0, 0, 80
+7, 0, 0, 10
+8, 0, 0, 30
+9, 0, 0, 50
+10, 0, 0, 70
+11, 0, 0, 90
+
+
+** Edge elements
+*Element, TYPE=B32R, ELSET=Eedges
+1, 1, 7, 3
+2, 3, 8, 4
+3, 4, 9, 5
+4, 5, 10, 6
+5, 6, 11, 2
+
+** Define element set Eall
+*ELSET, ELSET=Eall
+Eedges
+
+
+
+***********************************************************
+** Element sets for materials and FEM element type (solid, shell, beam, fluid)
+*ELSET,ELSET=M0B0R0D0
+1,
+2,
+3,
+4,
+5,
+
+***********************************************************
+** constraints fixed node sets
+** Fix
+*NSET,NSET=Fix
+1,
+
+***********************************************************
+** constraints displacement node sets
+** Tip
+*NSET,NSET=Tip
+2,
+
+** Physical constants for SI(mm) unit system with Kelvins
+*PHYSICAL CONSTANTS, ABSOLUTE ZERO=0, STEFAN BOLTZMANN=5.670374419e-11
+
+***********************************************************
+** Materials
+** see information about units at file end
+** FreeCAD material name: M
+** Mat
+*MATERIAL, NAME=Mat
+*ELASTIC
+210000,0
+*EXPANSION, ZERO=0
+0
+
+***********************************************************
+** Sections
+*BEAM SECTION, ELSET=M0B0R0D0, MATERIAL=Mat, SECTION=RECT
+10,10
+-0.5, 0.8660254037844, 0
+
+***********************************************************
+** At least one step is needed to run an CalculiX analysis of FreeCAD
+*STEP, INC=2000
+*STATIC
+1.0,1.0,1e-05,1.0
+
+***********************************************************
+** Fixed Constraints
+** Fix
+*BOUNDARY
+Fix,1
+Fix,2
+Fix,3
+Fix,4
+Fix,5
+Fix,6
+
+
+***********************************************************
+** Displacement constraint applied
+** Tip
+*BOUNDARY
+Tip,4,4,0.01
+
+
+***********************************************************
+** Outputs --> frd file
+*NODE FILE, OUTPUT=3d
+U
+*EL FILE
+S, E
+** outputs --> dat file
+** reaction forces for Constraint fixed
+*NODE PRINT, NSET=Fix, TOTALS=ONLY
+RF
+** reaction forces for Constraint displacement constraining translation
+
+*OUTPUT, FREQUENCY=1
+***********************************************************
+*END STEP
+
+***********************************************************
+** CalculiX Input file
+**   written by    --> FreeCAD 1.1.4
+**   written on    --> Fri Jan  1 22:45:04 2027
+**   file name     --> 
+**   analysis name --> Analysis
+**
+**
+***********************************************************
+**  About units:
+**  See ccx manual, ccx does not know about any unit.
+**  Golden rule: The user must make sure that the numbers they provide have consistent units.
+**  The user is the FreeCAD calculix writer module ;-)
+**
+**  The unit system which is used at Guido Dhondt's company: mm, N, s, K
+**  Since Length and Mass are connected by Force, if Length is mm the Mass is in t to get N
+**  The following units are used to write to inp file:
+**
+**  Length: mm (this includes the mesh geometry)
+**  Mass: t
+**  TimeSpan: s
+**  Temperature: K
+**
+**  This leads to:
+**  Force: N
+**  Pressure: N/mm^2 == MPa (Young's Modulus has unit Pressure)
+**  Density: t/mm^3
+**  Gravity: mm/s^2
+**  Thermal conductivity: t*mm/K/s^3 == as W/m/K == kW/mm/K
+**  Specific Heat: mm^2/s^2/K = J/kg/K == kJ/t/K
+**

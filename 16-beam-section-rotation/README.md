@@ -25,4 +25,15 @@
 
 **Check.** `beam_turned_section.inp`, tip by hand: U1 = 0, U2 = -0.02857. ccx 2.22 and 2.24 give U1 = 0.0495; patched U1 = 0, U2 = -0.02857.
 
+**The same beam in the preprocessors.** Cantilever of 100 mm, section 10 x 10 mm turned by 30 degrees, rotation of 0.01 rad about x at the tip. Tip displacement in mm, beam theory U1 = 0, U2 = -0.5. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
+
+| Model | Element | Without patches: U1, U2 | With patches: U1, U2 |
+|---|---|---|---|
+| [AI-written deck](preprocessors/ai-written.inp) | B32R | 0.2165, -0.1250 | 0, -0.5000 |
+| [FreeCAD 1.1.4](preprocessors/freecad-1.1.4.inp) | B32R | 0.2165, -0.1250 | 0, -0.5000 |
+| [Mecway 37](preprocessors/mecway-37.inp) | B32R | 0.2165, -0.1250 | 0, -0.5000 |
+| [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | B32R | 0.2165, -0.1250 | 0, -0.5000 |
+
+The decks are as the programs write them; I built the models with scripts. Gmsh makes the mesh ([beam.geo](preprocessors/beam.geo)), the rest of that deck is AI-written. Mecway writes metres. The scripting interface of PrePoMax 3.0.0 has no beam section.
+
 **Limits.** **Results change:** in NLGEOM a prescribed rotation is now a rotation vector, as for `*RIGID BODY`. With a round or elliptic section only 71 to 76 % of a prescribed rotation arrives, as before ([topic 1286](https://calculix.discourse.group/t/1286)); [53-round-beam-section](../53-round-beam-section/README.md) solves this. Without [23-restart-moments-axisymmetric](../23-restart-moments-axisymmetric/README.md) a restart file written after a new moment in an NLGEOM step can crash ccx when it is read.
