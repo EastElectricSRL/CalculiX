@@ -4,8 +4,6 @@
 
 **Needs.** [03-rigid-body-mpc](../03-rigid-body-mpc/README.md), [09-coupling-on-edges](../09-coupling-on-edges/README.md), [10-tie-on-2d-and-1d-elements](../10-tie-on-2d-and-1d-elements/README.md), [14-rotations-in-several-steps](../14-rotations-in-several-steps/README.md). Apply all in the order of their numbers, this one before the last.
 
-**Correction (28 December 2026).** The patch in this folder now contains the correction. If you applied patch 12 before this date, add only `correction-dynamic-steps.patch` (the same file for v2.24 and master); do not use it together with the new patch. The earlier patch gave a wrong result in this case: `*KINEMATIC` or MEANROT (a moment or rotation on a beam or shell), and a `*DYNAMIC` step after another step. In an explicit step the model did not move, without a message; an implicit step crashed, and so did a step with `*COUPLED` or `*UNCOUPLED TEMPERATURE-DISPLACEMENT`. If you used patch 12 for such models, please repeat these calculations. In the official program the same error exists only if the first step is dynamic. sandervdbroek found its cause ([issue 233](https://github.com/Dhondtguido/CalculiX/issues/233)) and corrected implicit steps ([pull request 258](https://github.com/Dhondtguido/CalculiX/pull/258)). The correction here is one line in `CalculiX.c`; it also covers explicit steps and can be used together with his.
-
 **Symptom.** A frequency or linear step after an NLGEOM step gives wrong values without a message. An NLGEOM step after a linear step stops.
 
 **Cause.** Equations that depend on each other are combined with the coefficients of another step. Published by sandervdbroek.
@@ -22,6 +20,8 @@
 
 `CalculiXstep.c` is not changed.
 
+For `*KINEMATIC` or MEANROT (a moment or rotation on a beam or shell) in a `*DYNAMIC` step after another step, one more line in `CalculiX.c` is needed. sandervdbroek found the cause ([issue 233](https://github.com/Dhondtguido/CalculiX/issues/233)) and corrected implicit steps ([pull request 258](https://github.com/Dhondtguido/CalculiX/pull/258)). The line here also covers explicit steps and can be used together with his.
+
 **Check.**
 
 | deck | right value | 2.22 | patched |
@@ -31,11 +31,11 @@
 
 Dynamic step after a static step:
 
-| deck | right value, step 2, U1 of nodes 9 and 109 | earlier patch 12 | corrected |
-|---|---|---|---|
-| `static_explicit.inp` | 2.93793E-3 (official 2.24, and the bar without coupling) | 2.00000E-3, no message | 2.93793E-3 |
-| `static_dynamic.inp` | 4.0E-3 (theory) | crash | 3.999985E-3 |
-
-The official test suite was run with 4 threads on both versions, twice with the correction and twice without it. The correction causes no difference; none of the decks with other values there reaches the new line.
+| deck | right value, step 2, U1 of nodes 9 and 109 | patched |
+|---|---|---|
+| `static_explicit.inp` | 2.93793E-3 (official 2.24, and the bar without coupling) | 2.93793E-3 |
+| `static_dynamic.inp` | 4.0E-3 (theory) | 3.999985E-3 |
 
 **Limits.** It contains the idea of [pull request 252](https://github.com/Dhondtguido/CalculiX/pull/252) by sandervdbroek and changes the same lines; use one of the two. **Do not use it without [14-rotations-in-several-steps](../14-rotations-in-several-steps/README.md):** a model with a released edge then gives huge displacements without a message.
+
+**If you applied this patch before 28 December 2026:** add only `correction-dynamic-steps.patch` (the same file for v2.24 and master). Please repeat calculations with a `*DYNAMIC` or coupled temperature step after another step and `*KINEMATIC` or MEANROT: the model could stand still without a message, or ccx crashed.

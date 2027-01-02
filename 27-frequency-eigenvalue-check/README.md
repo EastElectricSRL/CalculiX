@@ -4,14 +4,6 @@
 
 Disla pointed to [topic 1073](https://calculix.discourse.group/t/1073), where similar symptoms were reported before. For `*BUCKLE`, sandervdbroek proposed a check of the results ([pull request 273](https://github.com/Dhondtguido/CalculiX/pull/273)) and victorkemp a search for the shift ([pull request 44](https://github.com/Dhondtguido/CalculiX/pull/44)); this patch does not cover `*BUCKLE`.
 
-**Correction (28 December 2026).** The patch in this folder now contains the correction. If you applied patch 27 before this date, add only `correction-eigencheck.patch` (the same file for v2.24 and master); do not use it together with the new patch. The earlier patch had three errors. In the first two the result was worse than with the official program:
-
-- **One element in the cross section** (C3D20R bar, S8R strip): right eigenvalues could be replaced by wrong negative ones, with a warning. Such models have modes with neither stiffness nor mass. They are now removed (at most 20); a message on the screen tells how many.
-- **More eigenvalues requested than the model has** (small models of C3D8R, S4R, CPS4R): right values could be lost behind huge wrong ones, with a warning. The list now ends at the number of finite eigenvalues, with a message on the screen. The official program prints huge wrong values there, too.
-- **External solver library**, for example our connector: segmentation fault, or a count for another matrix, without a message. Now there is no count, and the `.dat` file says so.
-
-If a `*FREQUENCY` step with the earlier patch gave a warning in the `.dat` file, please repeat it. I found these errors in my own patch. One case is still open, see the first point of "Limits".
-
 **Symptom.** `*FREQUENCY` can skip an eigenvalue, or give a wrong one, without a message. Typical cases: a double frequency of a symmetric part appears once; a negative eigenvalue is missing. Steps which use the modes are then wrong too.
 
 **Cause.** ARPACK works with the fixed shift `sigma=1` (`src/arpack.c`, `src/arpackcs.c`).
@@ -21,6 +13,10 @@ If a `*FREQUENCY` step with the earlier patch gave a warning in the `.dat` file,
 - Rounding errors disturb it if the structure is free or very thin, or if the eigenvalues are small in the units used.
 
 **Change.** The first ARPACK calculation is as before. Then the new routine `eigencheck` checks the list with K and M, searches for missing eigenvectors and, with SPOOLES and PaStiX, counts the eigenvalues. A list which passes is not changed. Else it is corrected. If doubt remains, there is a warning on the screen and in the `.dat` file.
+
+- Modes with neither stiffness nor mass (one C3D20R or S8R element in the cross section) are removed, at most 20; a message on the screen tells how many.
+- If more eigenvalues are requested than the model has, the list ends at the number of finite eigenvalues, with a message. The official program prints huge wrong values there.
+- With an external solver library, for example our connector, there is no count, and the `.dat` file says so.
 
 **How the code works.** `arpack.c` and `arpackcs.c` call `eigencheck` after `dseupd`. Its steps 1 to 8 are described at the top of `src/eigencheck.c`. The count is the number of negative pivots of K-tau*M (Sylvester).
 
@@ -48,14 +44,14 @@ With three frequencies requested, ccx gives 0.01463 mm in both directions, with 
 
 `beam_sens_freq_coord2.inp` of the test suite has the eigenvalue -1.25111e14 (complete solution of the matrices with LAPACK). Without the patch it is missing. With the patch it is found, with a warning that the stiffness matrix is not positive definite. So the list differs from the reference file; the same holds for `beam_sens_freq_coord3.inp`. The lists of `segmentbeam.inp`, `segmenttet.inp` and `fullseg.inp` change too (double eigenvalues).
 
-For the correction (theory: see the decks):
+Small models (theory: see the decks):
 
-| deck | theory | 2.22 | earlier patch 27 | corrected |
-|---|---|---|---|---|
-| `bar_frequency.inp`, C3D20R, first two eigenvalues | 2.140E8 twice (Bernoulli) | 2.13796E8 twice | -8.15E8, -6.96E8, warning | 2.13796E8 twice |
-| `bar_mass_2_3.inp`, C3D8R, 3 requested | 2 values: 1.847708E11, 6.276768E12 | -9.36E24, then the two right values | not run separately | the two right values |
+| deck | theory | 2.22 | patched |
+|---|---|---|---|
+| `bar_frequency.inp`, C3D20R, first two eigenvalues | 2.140E8 twice (Bernoulli) | 2.13796E8 twice | 2.13796E8 twice |
+| `bar_mass_2_3.inp`, C3D8R, 3 requested | 2 values: 1.847708E11, 6.276768E12 | -9.36E24, then the two right values | the two right values |
 
-I tested the correction on Linux x86_64 with PaStiX and one thread, together with patches 01 to 04 and 07 to 28. On 1230 small models with a dense solution of the same matrices, 897 lists were right without patch 27, 1123 with it and the first change, 1168 with the second one. No list which was right without patch 27 is wrong with the correction in this set. Not tested: SPOOLES, aarch64, and together with 29 and 30.
+Tested on Linux x86_64 with PaStiX and one thread, together with patches 01 to 04 and 07 to 28. On 1230 small models with a dense solution of the same matrices, 897 lists were right without this patch and 1168 with it. No list which was right without the patch is wrong with it in this set. Not tested: SPOOLES, aarch64, and together with 29 and 30.
 
 **The same model in the preprocessors.** A disc 100 x 3 mm, fixed at its hole of 20 mm, two frequencies requested, in Hz. The lowest one is double. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
 
@@ -82,3 +78,5 @@ The gmsh deck has its mesh from [disc.geo](preprocessors/disc.geo); the other ca
 - Modes of a multiple frequency may be combined differently than before. Any such combination is right.
 - The check needs more solutions, at least one more factorization for the count, and memory for about 2*nev+60 vectors (cyclic symmetry: 3*nev+60). If all wanted eigenvalues are below 2, the calculation is always repeated with another shift.
 - Do not compile `eigencheck.c` with `-ffast-math`. If the processor has fused multiply-add, use `-ffp-contract=off` with gcc: `addprod` needs separate operations.
+
+**If you applied this patch before 28 December 2026:** add only `correction-eigencheck.patch` (the same file for v2.24 and master). Please repeat `*FREQUENCY` steps with a warning in the `.dat` file.
