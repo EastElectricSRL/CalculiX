@@ -32,7 +32,8 @@
 | [AI-written deck](preprocessors/ai-written.inp) | CPS4 | 0 | 40.000 |
 | [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | CPS4 | 0 | 40.000 |
 | [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | CPS4 | 0 | 40.000 |
+| [FreeCAD 1.1.4](preprocessors/freecad-1.1.4.inp) | CPS4 | 0 | 40.000 |
 
-All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [edge.geo](preprocessors/edge.geo); the other cards are AI-written. I did not try FreeCAD and Mecway.
+All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [edge.geo](preprocessors/edge.geo); the other cards are AI-written. Mecway 37 has a rigid connection of nodes only for 3D analyses.
 
 **Limits.** Dynamic steps with face-to-face contact are not tested. Not solved: a dynamic step after a static one, and an NLGEOM step after a linear one. In the test suite seven decks change within the convergence tolerance; `truss2` stops with and without the patch, at another increment.

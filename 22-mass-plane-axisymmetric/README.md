@@ -23,6 +23,6 @@
 | [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | CPS4 | 0.0250 | 0.0125 |
 | [Mecway 37](preprocessors/mecway-37.inp) | CPS4 | 0.0250 | 0.0125 |
 
-All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [plate.geo](preprocessors/plate.geo); the other cards are AI-written.
+All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [plate.geo](preprocessors/plate.geo); the other cards are AI-written. FreeCAD 1.1.4 writes no `*DYNAMIC` step.
 
 **Limits.** All implicit dynamic results with these elements change.

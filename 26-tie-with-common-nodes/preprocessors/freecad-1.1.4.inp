@@ -1,0 +1,217 @@
+** written by FreeCAD inp file writer for CalculiX,Abaqus meshes
+** highest dimension mesh elements only.
+
+** Nodes
+*Node, NSET=Nall
+1, 0, 0, 0
+2, 1, 0, 0
+3, 1, 1, 0
+4, 0, 1, 0
+5, 1, 0, 1
+6, 0, 0, 1
+7, 1, 1, 1
+8, 0, 1, 1
+9, 1, 1, 1.001
+10, 0, 1, 1.001
+11, 1, 0, 2
+12, 0, 0, 2
+13, 1, 1, 2
+14, 0, 1, 2
+15, 0.5, 0.5, 0
+16, 0.5, 0, 0.5
+17, 0.5, 0.5, 1
+18, 1, 0.5, 0.5
+19, 0.5, 1, 0.5
+20, 0, 0.5, 0.5
+21, 0.5, 0.5, 1.0005
+22, 0.5, 0, 1.5
+23, 0.5, 0.5, 2
+24, 1, 0.5, 1.5005
+25, 0.5, 1, 1.5005
+26, 0, 0.5, 1.5005
+
+
+** Volume elements
+*Element, TYPE=C3D4, ELSET=Evolumes
+72, 17, 18, 15, 19
+73, 15, 17, 20, 16
+74, 16, 15, 17, 18
+75, 20, 17, 15, 19
+76, 8, 7, 17, 19
+77, 4, 8, 20, 19
+78, 4, 1, 15, 20
+79, 16, 1, 15, 2
+80, 3, 18, 7, 19
+81, 3, 4, 15, 19
+82, 15, 3, 18, 2
+83, 20, 6, 1, 16
+84, 17, 5, 18, 7
+85, 5, 16, 18, 2
+86, 20, 17, 8, 6
+87, 16, 17, 6, 5
+88, 17, 20, 8, 19
+89, 20, 1, 15, 16
+90, 3, 15, 18, 19
+91, 20, 15, 4, 19
+92, 17, 7, 18, 19
+93, 15, 18, 16, 2
+94, 6, 20, 17, 16
+95, 18, 17, 16, 5
+96, 23, 21, 25, 24
+97, 21, 25, 26, 23
+98, 21, 23, 26, 22
+99, 22, 21, 23, 24
+100, 23, 25, 14, 13
+101, 25, 21, 10, 9
+102, 23, 11, 12, 22
+103, 22, 6, 21, 5
+104, 26, 23, 14, 12
+105, 23, 13, 11, 24
+106, 10, 6, 21, 26
+107, 21, 9, 24, 5
+108, 26, 12, 6, 22
+109, 24, 11, 22, 5
+110, 25, 10, 26, 14
+111, 24, 25, 13, 9
+112, 26, 6, 21, 22
+113, 21, 24, 22, 5
+114, 26, 21, 10, 25
+115, 24, 21, 25, 9
+116, 11, 22, 23, 24
+117, 12, 26, 23, 22
+118, 14, 26, 25, 23
+119, 25, 13, 23, 24
+
+** Define element set Eall
+*ELSET, ELSET=Eall
+Evolumes
+
+
+
+***********************************************************
+** Element sets for materials and FEM element type (solid, shell, beam, fluid)
+*ELSET,ELSET=MatSolid
+Evolumes
+
+***********************************************************
+** constraints fixed node sets
+** Fix
+*NSET,NSET=Fix
+1,
+2,
+3,
+4,
+15,
+
+***********************************************************
+** constraints tie surface sets
+** Tie
+*SURFACE, NAME=TIE_DEPTie
+76,S1
+84,S2
+86,S3
+87,S3
+*SURFACE, NAME=TIE_INDTie
+101,S3
+103,S3
+106,S1
+107,S2
+
+** Physical constants for SI(mm) unit system with Kelvins
+*PHYSICAL CONSTANTS, ABSOLUTE ZERO=0, STEFAN BOLTZMANN=5.670374419e-11
+
+***********************************************************
+** Materials
+** see information about units at file end
+** FreeCAD material name: M
+** Mat
+*MATERIAL, NAME=Mat
+*ELASTIC
+1000,0
+*EXPANSION, ZERO=0
+0
+
+***********************************************************
+** Sections
+*SOLID SECTION, ELSET=MatSolid, MATERIAL=Mat
+
+***********************************************************
+** Tie Constraints
+** Tie
+*TIE, POSITION TOLERANCE=0.01, ADJUST=NO, NAME=TIETie
+TIE_DEPTie, TIE_INDTie
+
+***********************************************************
+** At least one step is needed to run an CalculiX analysis of FreeCAD
+*STEP, INC=2000
+*STATIC
+1.0,1.0,1e-05,1.0
+
+***********************************************************
+** Fixed Constraints
+** Fix
+*BOUNDARY
+Fix,1
+Fix,2
+Fix,3
+
+
+***********************************************************
+** constraints force node loads
+** Load
+*CLOAD
+** node loads on shape: Cubes:Face9
+11,3,0.1666666666667
+12,3,0.1666666666667
+13,3,0.1666666666667
+14,3,0.1666666666667
+23,3,0.3333333333333
+
+
+
+***********************************************************
+** Outputs --> frd file
+*NODE FILE
+U
+*EL FILE
+S, E
+** outputs --> dat file
+** reaction forces for Constraint fixed
+*NODE PRINT, NSET=Fix, TOTALS=ONLY
+RF
+
+*OUTPUT, FREQUENCY=1
+***********************************************************
+*END STEP
+
+***********************************************************
+** CalculiX Input file
+**   written by    --> FreeCAD 1.1.4
+**   written on    --> Sat Jan  2 15:11:43 2027
+**   file name     --> 
+**   analysis name --> Analysis
+**
+**
+***********************************************************
+**  About units:
+**  See ccx manual, ccx does not know about any unit.
+**  Golden rule: The user must make sure that the numbers they provide have consistent units.
+**  The user is the FreeCAD calculix writer module ;-)
+**
+**  The unit system which is used at Guido Dhondt's company: mm, N, s, K
+**  Since Length and Mass are connected by Force, if Length is mm the Mass is in t to get N
+**  The following units are used to write to inp file:
+**
+**  Length: mm (this includes the mesh geometry)
+**  Mass: t
+**  TimeSpan: s
+**  Temperature: K
+**
+**  This leads to:
+**  Force: N
+**  Pressure: N/mm^2 == MPa (Young's Modulus has unit Pressure)
+**  Density: t/mm^3
+**  Gravity: mm/s^2
+**  Thermal conductivity: t*mm/K/s^3 == as W/m/K == kW/mm/K
+**  Specific Heat: mm^2/s^2/K = J/kg/K == kJ/t/K
+**

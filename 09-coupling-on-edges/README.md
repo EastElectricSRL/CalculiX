@@ -34,6 +34,6 @@
 | [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | CPS8 | 0 | 0.0100 |
 | [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | CPS8 | 0 | 0.0100 |
 
-All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [strip.geo](preprocessors/strip.geo); the other cards are AI-written. I did not try FreeCAD. Mecway 37 has this coupling only for 3D analyses.
+All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [strip.geo](preprocessors/strip.geo); the other cards are AI-written. FreeCAD 1.1.4 has no distributing coupling. Mecway 37 has this coupling only for 3D analyses.
 
 **Limits.** Beams have no usable face: ccx now stops with a message. It also stops for a moment about the straight edge of a membrane, which cannot carry it.

@@ -70,7 +70,7 @@ Further tests, one thread:
 | [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | C3D8 | 7071068 | 8366600 |
 | [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | C3D8 | 7071068 | 8366600 |
 
-All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [cube.geo](preprocessors/cube.geo); the other cards are AI-written. FreeCAD 1.1.4 writes no explicit step. I did not try Mecway.
+All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [cube.geo](preprocessors/cube.geo); the other cards are AI-written. FreeCAD 1.1.4 writes no explicit step. Mecway 37 writes implicit steps only.
 
 **Limits.**
 

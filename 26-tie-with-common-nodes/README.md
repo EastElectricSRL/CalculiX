@@ -30,7 +30,8 @@
 | [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | C3D8 | does not end | 0.002000 |
 | [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | C3D8 | does not end | 0.002000 |
 | [Mecway 37](preprocessors/mecway-37.inp) | C3D8I | does not end | 0.002000 |
+| [FreeCAD 1.1.4](preprocessors/freecad-1.1.4.inp) | C3D4 | does not end | 0.002000 |
 
-All decks have the same nodes, supports and loads. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [common.geo](preprocessors/common.geo); the other cards are AI-written. Mecway writes C3D8I instead of C3D8; with this uniform stress both give the same value. I did not try FreeCAD.
+The first four decks have the same nodes, supports and loads. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [common.geo](preprocessors/common.geo); the other cards are AI-written. Mecway writes C3D8I instead of C3D8; with this uniform stress both give the same value. FreeCAD makes tetrahedra, 24 in each cube; with this uniform stress the value is the same. The edge is common there too, but at the opposite edge the cubes have a gap of 0.001, because FreeCAD does not distinguish two faces at the same place.
 
 **Limits.** Equations 0 = 0 written only with `*EQUATION` are not treated. The same faces under two surface names are not recognized as the same surface. On plane elements a node tied to itself is left out without a warning.

@@ -1,0 +1,182 @@
+** written by FreeCAD inp file writer for CalculiX,Abaqus meshes
+** highest dimension mesh elements only.
+
+** Nodes
+*Node, NSET=Nall
+1, 0, 0, 0
+2, 0, 1, 0
+3, 2, 0, 0
+4, 2, 1, 0
+5, 0, 1.001, 0
+6, 0, 2.001, 0
+7, 2, 1.001, 0
+8, 2, 2.001, 0
+9, 0, 0.5, 0
+10, 0.5, 0, 0
+11, 1, 0, 0
+12, 1.5, 0, 0
+13, 2, 0.5, 0
+14, 0.5, 1, 0
+15, 1, 1, 0
+16, 1.5, 1, 0
+17, 0, 1.501, 0
+18, 0.6666666666667, 1.001, 0
+19, 1.333333333333, 1.001, 0
+20, 2, 1.501, 0
+21, 0.6666666666667, 2.001, 0
+22, 1.333333333333, 2.001, 0
+23, 1.5, 0.5, 0
+24, 1, 0.5, 0
+25, 0.5, 0.5, 0
+26, 1.333333333333, 1.501, 0
+27, 0.6666666666667, 1.501, 0
+
+
+** Face elements
+*Element, TYPE=CPS4, ELSET=Efaces
+23, 9, 25, 14, 2
+24, 25, 24, 15, 14
+25, 24, 23, 16, 15
+26, 23, 13, 4, 16
+27, 12, 3, 13, 23
+28, 11, 12, 23, 24
+29, 10, 11, 24, 25
+30, 1, 10, 25, 9
+31, 17, 27, 21, 6
+32, 27, 26, 22, 21
+33, 26, 20, 8, 22
+34, 19, 7, 20, 26
+35, 18, 19, 26, 27
+36, 5, 18, 27, 17
+
+** Define element set Eall
+*ELSET, ELSET=Eall
+Efaces
+
+
+
+***********************************************************
+** Element sets for materials and FEM element type (solid, shell, beam, fluid)
+*ELSET,ELSET=MatElementGeometry2D
+Efaces
+
+***********************************************************
+** constraints displacement node sets
+** Fix
+*NSET,NSET=Fix
+1,
+3,
+10,
+11,
+12,
+
+***********************************************************
+** constraints tie surface sets
+** Tie
+*SURFACE, NAME=TIE_DEPTie
+34,S1
+35,S1
+36,S1
+*SURFACE, NAME=TIE_INDTie
+23,S3
+24,S3
+25,S3
+26,S3
+
+** Physical constants for SI(mm) unit system with Kelvins
+*PHYSICAL CONSTANTS, ABSOLUTE ZERO=0, STEFAN BOLTZMANN=5.670374419e-11
+
+***********************************************************
+** Materials
+** see information about units at file end
+** FreeCAD material name: M
+** Mat
+*MATERIAL, NAME=Mat
+*ELASTIC
+1000,0
+*EXPANSION, ZERO=0
+0
+
+***********************************************************
+** Sections
+*SOLID SECTION, ELSET=MatElementGeometry2D, MATERIAL=Mat
+1
+
+***********************************************************
+** Tie Constraints
+** Tie
+*TIE, POSITION TOLERANCE=0.01, ADJUST=NO, NAME=TIETie
+TIE_DEPTie, TIE_INDTie
+
+***********************************************************
+** At least one step is needed to run an CalculiX analysis of FreeCAD
+*STEP, INC=2000
+*STATIC
+1.0,1.0,1e-05,1.0
+
+***********************************************************
+** Displacement constraint applied
+** Fix
+*BOUNDARY
+Fix,1,1,0.0
+Fix,2,2,0.0
+
+
+***********************************************************
+** constraints force node loads
+** Load
+*CLOAD
+** node loads on shape: Plate:Edge8
+6,2,0.3333333333333
+8,2,0.3333333333333
+21,2,0.6666666666667
+22,2,0.6666666666667
+
+
+
+***********************************************************
+** Outputs --> frd file
+*NODE FILE, OUTPUT=3d
+U
+*EL FILE
+S, E
+** outputs --> dat file
+** reaction forces for Constraint displacement constraining translation
+*NODE PRINT, NSET=Fix, TOTALS=ONLY
+RF
+
+*OUTPUT, FREQUENCY=1
+***********************************************************
+*END STEP
+
+***********************************************************
+** CalculiX Input file
+**   written by    --> FreeCAD 1.1.4
+**   written on    --> Sat Jan  2 15:12:34 2027
+**   file name     --> 
+**   analysis name --> Analysis
+**
+**
+***********************************************************
+**  About units:
+**  See ccx manual, ccx does not know about any unit.
+**  Golden rule: The user must make sure that the numbers they provide have consistent units.
+**  The user is the FreeCAD calculix writer module ;-)
+**
+**  The unit system which is used at Guido Dhondt's company: mm, N, s, K
+**  Since Length and Mass are connected by Force, if Length is mm the Mass is in t to get N
+**  The following units are used to write to inp file:
+**
+**  Length: mm (this includes the mesh geometry)
+**  Mass: t
+**  TimeSpan: s
+**  Temperature: K
+**
+**  This leads to:
+**  Force: N
+**  Pressure: N/mm^2 == MPa (Young's Modulus has unit Pressure)
+**  Density: t/mm^3
+**  Gravity: mm/s^2
+**  Thermal conductivity: t*mm/K/s^3 == as W/m/K == kW/mm/K
+**  Specific Heat: mm^2/s^2/K = J/kg/K == kJ/t/K
+**

@@ -25,7 +25,8 @@
 | [AI-written deck](preprocessors/ai-written.inp) | S4R | 2.803E-4 | 4.050E-4 |
 | [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | S4R | 2.803E-4 | 4.050E-4 |
 | [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | S4R | 2.803E-4 | 4.050E-4 |
+| [Mecway 37](preprocessors/mecway-37.inp) | S4R | 2.803E-4 | 4.050E-4 |
 
-All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [wave.geo](preprocessors/wave.geo); the other cards are AI-written. If the 7 elements have the same stiffness as the strip, the values are 4.034E-4 without and 4.050E-4 with the patches; the small difference is explained in Limits. 2.22 does not have this error. FreeCAD 1.1.4 and Mecway 37: I did not try them.
+All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [wave.geo](preprocessors/wave.geo); the other cards are AI-written. If the 7 elements have the same stiffness as the strip, the values are 4.034E-4 without and 4.050E-4 with the patches; the small difference is explained in Limits. 2.22 does not have this error. FreeCAD 1.1.4 writes no `*DYNAMIC` step. Mecway writes metres; the table gives its value in mm.
 
 **Limits.** With the patch this added stiffness is set at one of the 8 points only, as for C3D8R in 2.24 and master. In my model this changes the first increment by 0.4 % and the end of the step by less than 0.01 %.

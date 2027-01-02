@@ -34,6 +34,6 @@
 | [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | C3D8I | -0.019741 and -0.012724 | -0.016232 |
 | [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | C3D8I | -0.019741 and -0.012724 | -0.016232 |
 
-All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [modal.geo](preprocessors/modal.geo); the other cards are AI-written. FreeCAD 1.1.4 writes no `*MODAL DYNAMIC` step. I did not try Mecway.
+All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [modal.geo](preprocessors/modal.geo); the other cards are AI-written. FreeCAD 1.1.4 writes no `*MODAL DYNAMIC` step. Mecway 37 writes one step only, this model has three.
 
 **Limits.** Not tested: a rigid body or coupling whose rotation is free in an NLGEOM step before the modal step. The result may then be wrong without a message; fix these rotations with `*BOUNDARY` or check the result.

@@ -1,0 +1,13 @@
+SetFactory("OpenCASCADE");
+Box(1)={-1,-1,0,2,2,1};
+Box(2)={-1,-1,1.5,2,2,0.9090909091};
+Box(3)={-1,-1,2.909090909,2,2,0.8333333333};
+Box(4)={-1,-1,4.242424242,2,2,0.7692307692};
+Box(5)={-1,-1,5.511655012,2,2,0.05};
+Transfinite Curve{:}=2; Transfinite Surface{:}; Recombine Surface{:}; Transfinite Volume{:};
+Mesh.ElementOrder=1;
+Physical Volume("B1")={1};
+Physical Volume("B2")={2};
+Physical Volume("B3")={3};
+Physical Volume("B4")={4};
+Physical Volume("B5")={5};

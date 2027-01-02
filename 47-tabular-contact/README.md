@@ -57,7 +57,7 @@ The 3 % which remain in `cut_face.inp` are not from the sizes: the program cuts 
 | [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | C3D8 | 0 | 60.000 |
 | [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | C3D8 | 0 | 60.000 |
 
-All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [tabular.geo](preprocessors/tabular.geo); the other cards are AI-written. FreeCAD 1.1.4 has no tabular contact law. I did not try Mecway.
+All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [tabular.geo](preprocessors/tabular.geo); the other cards are AI-written. FreeCAD 1.1.4 has no tabular contact law. Mecway 37 has one contact stiffness and no tabular law.
 
 **Limits.**
 

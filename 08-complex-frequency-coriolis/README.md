@@ -28,4 +28,14 @@ It replaces the patches I posted first in the topic; do not combine them. Durbul
 
 Patched: exact.
 
+**The same model in the preprocessors.** Five C3D8 blocks on an axis which rotates with 30 rad/s, each held at its base, with a rigid top that can only move in x and y. Without rotation the frequencies are sqrt(3G/rho)/h = 1000, 1100, 1200 and 1300 rad/s, each twice; the fifth block is very stiff (20000). With rotation, theory gives these values minus and plus 30. The first 6 are 970, 1030, 1070, 1130, 1170 and 1230 rad/s. The table gives the values of step 3, `*COMPLEX FREQUENCY, CORIOLIS`, in rad/s. Solver: 2.24 and master `ca981bc` without patches (same values), and master with the published patches 01 to 50 and 53.
+
+| Model | Element | Without patches | With patches |
+|---|---|---|---|
+| [AI-written deck](preprocessors/ai-written.inp) | C3D8 | 970, 1030, 1070, 1130, 1170, 1330 | 970, 1030, 1070, 1130, 1170, 1230 |
+| [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | C3D8 | 970, 1030, 1070, 1130, 1170, 1330 | 970, 1030, 1070, 1130, 1170, 1230 |
+| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | C3D8 | 970, 1030, 1070, 1130, 1170, 1330 | 970, 1030, 1070, 1130, 1170, 1230 |
+
+All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [spin.geo](preprocessors/spin.geo); the other cards are AI-written. Without the patch 1230 and 1270 are missing and 1330 takes the sixth place, without a message. FreeCAD 1.1.4 and Mecway 37 write no `*COMPLEX FREQUENCY` step.
+
 **Limits.** A rigid body mode gives a small value, not exactly 0. The full test suite was run on master with this patch alone; on 2.24 only rotor decks with it alone, and the suite with all patches together. The first complex frequency in `rotor2.dat` now differs from `test/rotor2.dat.ref`, which the patch does not replace.

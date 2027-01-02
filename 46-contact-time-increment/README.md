@@ -46,7 +46,7 @@ With `*DYNAMIC, DIRECT` and increments of 1E-7 s both give 279.1 N in 2.24 and m
 | [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | C3D8 | 1.0E-7 s, - | 1.2E-4 s, 279.1 |
 | [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | C3D8 | 1.0E-7 s, - | 1.2E-4 s, 279.1 |
 
-All decks have the same nodes, elements, supports and loads. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [impact.geo](preprocessors/impact.geo); the other cards are AI-written. In PrePoMax I set the smallest increment to 1E-12 and the tension at infinity to 1E-6. Mecway writes `DIRECT`, so its decks do not need this patch.
+All decks have the same nodes, elements, supports and loads. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [impact.geo](preprocessors/impact.geo); the other cards are AI-written. In PrePoMax I set the smallest increment to 1E-12 and the tension at infinity to 1E-6. Mecway writes `DIRECT`, so its decks do not need this patch. FreeCAD 1.1.4 writes no `*DYNAMIC` step.
 
 **Limits.**
 
