@@ -4,6 +4,8 @@
 
 **Needs.** No other patch. If the root of a shell is held in 1 to 6, add [15-shell-rotations](../15-shell-rotations/README.md) and what it needs; without it ccx can crash there.
 
+**Needed by.** [12-mpc-between-steps](../12-mpc-between-steps/README.md), [14-rotations-in-several-steps](../14-rotations-in-several-steps/README.md), [15-shell-rotations](../15-shell-rotations/README.md), [16-beam-section-rotation](../16-beam-section-rotation/README.md), [19-initial-velocity](../19-initial-velocity/README.md), [20-rigid-body-explicit](../20-rigid-body-explicit/README.md), [23-restart-moments-axisymmetric](../23-restart-moments-axisymmetric/README.md), [24-force-on-quadratic-shells-explicit](../24-force-on-quadratic-shells-explicit/README.md), [26-tie-with-common-nodes](../26-tie-with-common-nodes/README.md), [30-dynamic-after-static](../30-dynamic-after-static/README.md), [53-round-beam-section](../53-round-beam-section/README.md), tie-plane-warning (not yet available, see the [manual](../MANUAL.md)).
+
 **Symptom.** Slave nodes stay free. Huge or wrong displacements; the only sign is "DOF not active" warnings.
 
 **Cause.** The slave nodes are already used in the equations of the expanded element, so `src/gentiedmpc.f` skips them. Published by Guido Dhondt (topic 1660) and sandervdbroek (174).

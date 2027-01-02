@@ -6,6 +6,8 @@
 
 **Needs.** 02, if a `*STATIC` step has no NLGEOM, see Limits. Patch 02 needs this one, too: always apply both. They change different files, so the order does not matter. The text is the same for 2.24 and master.
 
+**Needed by.** [02-nonlinear-springs](../02-nonlinear-springs/README.md).
+
 **Symptom.** A nonlinear SPRING1 or SPRING2 in a step with NLGEOM. If the spring becomes softer, ccx needs many iterations and the result is a little off. If it becomes stiffer, ccx stops with an error, at any increment size. SPRINGA is not affected.
 
 **Cause.** `springstiff_n2f.f` looks up the slope in the spring table with the elongation `val`, but in the branches of SPRING1 and SPRING2 `val` is never calculated. The slope is therefore always the one at zero elongation. The force is right, because `springforc_n2f.f` does calculate `val`.

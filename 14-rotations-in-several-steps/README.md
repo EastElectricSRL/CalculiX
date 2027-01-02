@@ -4,6 +4,8 @@
 
 **Needs.** [09-coupling-on-edges](../09-coupling-on-edges/README.md), [10-tie-on-2d-and-1d-elements](../10-tie-on-2d-and-1d-elements/README.md). Apply all in the order of their numbers, this one last. A moment that is new in an NLGEOM step can still crash ccx without [17-mean-rotation-memory](../17-mean-rotation-memory/README.md); add it.
 
+**Needed by.** [12-mpc-between-steps](../12-mpc-between-steps/README.md), [15-shell-rotations](../15-shell-rotations/README.md), [16-beam-section-rotation](../16-beam-section-rotation/README.md), [23-restart-moments-axisymmetric](../23-restart-moments-axisymmetric/README.md), [24-force-on-quadratic-shells-explicit](../24-force-on-quadratic-shells-explicit/README.md), [30-dynamic-after-static](../30-dynamic-after-static/README.md), [53-round-beam-section](../53-round-beam-section/README.md).
+
 **Symptom.** After `*BOUNDARY, OP=NEW`, or with a new moment, a rotation of a beam or shell node is lost or the displacements are huge. Often no message.
 
 **Cause.** `OP=NEW` removes a hidden boundary condition but not its equation. The next step then writes the equation twice. The first part was published by sandervdbroek.

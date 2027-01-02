@@ -1,6 +1,6 @@
 # CalculiX elements and material models, with pictures
 
-**Version 1.1, 31 December 2026, 13:55 (UTC+2).** The [patch manual](MANUAL.md) and the [guide with pictures](ELEMENTS-AND-MATERIALS.md) always have the same version. What changed: [What is new](#what-is-new).
+**Version 1.2, 2 January 2027, 14:41 (UTC+2).** The [patch manual](MANUAL.md) and the [guide with pictures](ELEMENTS-AND-MATERIALS.md) always have the same version. What changed: [What is new](#what-is-new).
 
 To read or print it in one piece: [this guide as PDF](ELEMENTS-AND-MATERIALS.pdf).
 
@@ -49,6 +49,28 @@ The newest version is at the top. This page is the same in the [patch manual](MA
 - The version number changes with every change of the content, in either document. If the number is the same, nothing has changed.
 - For every version the page says which patches are new, corrected or dropped, and which numbers changed from W to a final one.
 - If a patch that you already use was corrected, it is named here with the reason.
+
+### Version 1.2, 2 January 2027, 14:41 (UTC+2)
+
+- The six new material models have working numbers, W247 to W252. They are planned, nothing is written yet. The guide with pictures now explains for each one the theory, what it is good for, what not, which tests it needs and the planned cards.
+- Eight planned topics now have a patch that waits for its verification, with the same names and W numbers: `transform-knot-rotation`, `membrane-composite`, `kinematic-unused-rotation`, `explicit-spring-increment`, `mpc-without-nlgeom`, `element-volume-deformed`, `velocity-print`, `free-shell-beam-dynamics`. No published patch has changed.
+- Seven planned topics need no patch of their own and are closed: W125, W127, W132, W133, W134, W153 and W181. Small models with a value from theory give the right result with the patches that exist, or already with 2.24 (W125). Their numbers are not used again.
+- New topic: `end-of-input-file` (W204), written and waiting for its verification.
+- Four more planned topics now have a patch that waits for its verification: `kinematic-default-directions` (W151), `node-to-surface-pressure` (W155), `contact-points-triangle` (W157) and `radiation-output` (W167).
+- Two more planned topics now have a patch that waits for its verification: `transform-shell-midplane` (W126) and `base-motion-knot` (W179). W180 is closed, because W179 also repairs it.
+- New in the lines of the patch manual: "Needed by" names the patches which do not work without this one, "Useful with" those which give a better result with it. The pages of the patches say it, too.
+- Four more planned topics now have a patch that waits for its verification: `us3-steady-state` (W129), `dashpot-reaction` (W142), `spring-beyond-table` (W143) and `steady-state-labels` (W183). New topic: `steady-state-velocity` (W205).
+- Two planned topics need no patch and are closed: W138, because C3D27 cannot be used in CalculiX, and W195, because patch 07 already repairs it. Their numbers are not used again.
+- Five more planned topics now have a patch that waits for its verification: `umat-time-increment` (W162), `mohr-coulomb-several-materials` (W164), `set-name-length` (W165), `eigenvalue-order` (W169) and `frd-all-nodes` (W196). New topics: `spring-node-stress` (W206), written, and `umat-more-fields` (W207), planned.
+- Three more planned topics now have a patch that waits for its verification: `distribution-on-shells` (W131), `distributing-transform` (W148) and `matrixstorage-shells` (W194).
+- W149 and W154 are closed: a cylindrical system in `*DISTRIBUTING` already works (W148 adds a message for the case on the axis), and shell and beam nodes in `*RIGID BODY` gave the same results as the model without rigid body. Their numbers are not used again.
+- Two more planned topics now have a patch that waits for its verification: `model-change-first-step` (W122) and `transform-prescribed-rotation` (W146). New topic, written: `point-load-transform` (W208).
+- Seven more planned topics now have a patch that waits for its verification: `us3-buckling` (W130), `node-to-surface-reaction` (W156), `input-checks` (W166), `pastix-threads` (W189), `pastix-massless` (W190), `spooles-singular-cutback` (W193) and `umat-more-fields` (W207). New topics, written: `removed-element-constraints` (W209) and `composite-reaction-forces` (W210).
+- Two new topics, both found with own small models and written: `shell-offset-loads` (W211) and `dload-surface-check` (W212). `buckling-start-value` (W170) is written, too.
+- Closed working numbers now stay visible, crossed out and with the reason, in a list at the end of the patch manual.
+- Two new planned topics from issues of the last days: `c3d8i-temperature-gradient` (W253) and `keyword-block-links` (W254, very long decks). The pages of C3D8I now say that a temperature gradient inside an element is ignored.
+- New topic: `contact-pressure-at-nodes` (W256), contact pressure in the `.frd` file with surface-to-surface contact. It is written and not tested yet.
+- GAPUNI without NLGEOM is described more exactly: it acts as a linear spring and also pulls (W21). This concerns the "compression only" support of PrePoMax.
 
 ### Version 1.1, 31 December 2026, 13:55 (UTC+2)
 
@@ -120,7 +142,7 @@ Each node has 3 displacements and no rotation. The strain has all 6 components, 
 <table><tr><td width="280" align="center">
 <img src="images/c3d8i.svg" width="260" alt="C3D8I">
 </td><td>
-<b>Motion.</b> C3D8 plus three bubble functions: <i>1−ξ², 1−η², 1−ζ²</i>. They add 9 unknowns, kept in 3 hidden nodes in the centre (green circle).<br><br><b>Integration.</b> 2×2×2, as C3D8.<br><br><b>What follows.</b> the edges can curve, so shear locking disappears and volumetric locking becomes much smaller. Neighbours no longer fit exactly along an edge, but this error goes away when the mesh is refined. Weak in torsion.<br><br>✅ <b>In the official version.</b> good.<br><br><b>Patches.</b> No patch needed.
+<b>Motion.</b> C3D8 plus three bubble functions: <i>1−ξ², 1−η², 1−ζ²</i>. They add 9 unknowns, kept in 3 hidden nodes in the centre (green circle).<br><br><b>Integration.</b> 2×2×2, as C3D8.<br><br><b>What follows.</b> the edges can curve, so shear locking disappears and volumetric locking becomes much smaller. Neighbours no longer fit exactly along an edge, but this error goes away when the mesh is refined. Weak in torsion.<br><br>✅ <b>In the official version.</b> good. A temperature gradient inside an element is ignored: free plate with a linear gradient, one layer of elements: no bending at all; two layers: 75 % of it; four: 94 % (<a href="https://github.com/Dhondtguido/CalculiX/issues/250">#250</a>). C3D20R is exact.<br><br><b>Patches.</b> <a href="MANUAL.md#w253">W253</a>, not yet available.
 </td></tr></table>
 
 ### C3D20
@@ -206,7 +228,7 @@ Each node has 3 displacements and no rotation. The strain has all 6 components, 
 <table><tr><td width="280" align="center">
 <img src="images/s4r.svg" width="260" alt="S4R">
 </td><td>
-<b>Becomes.</b> C3D8R with 1 point.<br><br><b>Motion.</b> linear.<br><br><b>What follows.</b> the only point lies in the middle plane, where bending gives no strain. The shell resists bending only through the artificial stiffness.<br><br>🔧 <b>In the official version.</b> 11 times too soft in bending in my model. Use S4 or S8R there.<br><br><b>Patches.</b> start of <code>*DYNAMIC</code>: <a href="MANUAL.md#p18">patch 18</a> and <a href="MANUAL.md#p48">patch 48</a>. The bending comes from the formulation and stays as it is; a warning or a better variant: <a href="MANUAL.md#w123">W123</a>, not yet available.
+<b>Becomes.</b> C3D8R with 1 point.<br><br><b>Motion.</b> linear.<br><br><b>What follows.</b> the only point lies in the middle plane, where bending gives no strain. The shell resists bending only through the artificial stiffness.<br><br>🔧 <b>In the official version.</b> the deflection in bending is incorrect: depending on the mesh and the version it was from 5 times too small to 32 times too large in my models. Use S4 or S8R there.<br><br><b>Patches.</b> start of <code>*DYNAMIC</code>: <a href="MANUAL.md#p18">patch 18</a> and <a href="MANUAL.md#p48">patch 48</a>. The bending comes from the formulation and stays as it is; a warning or a better variant: <a href="MANUAL.md#w123">W123</a>, not yet available.
 </td></tr></table>
 
 ### S6
@@ -427,7 +449,7 @@ They have no volume and no integration points: they are direct relations between
 <table><tr><td width="280" align="center">
 <img src="images/gapuni.svg" width="260" alt="GAPUNI">
 </td><td>
-<b>Law.</b> <i>d + n·(u₂ − u₁) ≥ 0</i>. As long as the gap <i>d</i> is open the force is zero. After that the nodes push each other but never pull. <i>n</i> is a fixed direction.<br><br>ℹ️ <b>In the official version.</b> good with NLGEOM; in <code>*STATIC</code> without NLGEOM it has no effect.<br><br><b>Patches.</b> <a href="MANUAL.md#w21">W21</a>, not yet available.
+<b>Law.</b> <i>d + n·(u₂ − u₁) ≥ 0</i>. As long as the gap <i>d</i> is open the force is zero. After that the nodes push each other but never pull. <i>n</i> is a fixed direction.<br><br>ℹ️ <b>In the official version.</b> good with NLGEOM; in <code>*STATIC</code> without NLGEOM it acts as a linear spring and also pulls, no message. The "compression only" support of PrePoMax is made of these elements.<br><br><b>Patches.</b> <a href="MANUAL.md#w21">W21</a>, not yet available.
 </td></tr></table>
 
 ### MASS
@@ -749,14 +771,14 @@ The curves are calculated from the formulas with simple example values; they sho
 
 ## New material models
 
-Apart from UCZM, which is the work of James_G, these are only ideas: nothing is decided or written.
+Apart from UCZM, which is the work of James_G, these are planned, but not written and not yet decided in detail. The W number only reserves the name. The planned cards and the order of their data are the same as in Abaqus; what is not supported will stop the run with a message.
 
 ### Chaboche hardening
 
 <table><tr><td width="280" align="center">
 <img src="images/mat-chab.svg" width="260" alt="Chaboche hardening">
 </td><td>
-<b>Theory.</b> like kinematic hardening, but the centre moves more slowly the farther it is: <i>dβ = (2/3) C dε<sub>p</sub> − γ β dp</i>. The loop gets round corners.<br><br><b>For.</b> repeated bending, springback after several bends, low cycle fatigue.
+<b>Theory.</b> the centre of the elastic range moves with the plastic strain, as in kinematic hardening, but each term slows down and stops at C/γ: <i>dα<sub>k</sub> = (2/3) C<sub>k</sub> dε<sub>p</sub> − γ<sub>k</sub> α<sub>k</sub> dp</i>. Several terms added together give a loop with round corners. The size of the range can grow, too: <i>σ<sub>y</sub> = σ₀ + Q (1 − e<sup>−b p</sup>)</i>.<br><br><b>Good for.</b> parts that are bent back and forth: springback after several bends, crimping followed by load cycles, low cycle fatigue.<br><br><b>Not for.</b> a single loading without reversal: isotropic <code>*PLASTIC</code> is simpler. One term alone gives too much progressive strain when the load cycles around a mean value.<br><br><b>You need.</b> a stress-strain loop from a test with reversed load. A simple tension test is not enough.<br><br><b>Planned cards.</b> <code>*PLASTIC, HARDENING=COMBINED, DATA TYPE=PARAMETERS</code> and <code>*CYCLIC HARDENING, PARAMETERS</code>.<br><br><b>Patches.</b> <a href="MANUAL.md#w247">W247</a>, planned, not written yet.
 </td></tr></table>
 
 ### Hill 48
@@ -764,7 +786,7 @@ Apart from UCZM, which is the work of James_G, these are only ideas: nothing is 
 <table><tr><td width="280" align="center">
 <img src="images/mat-hill.svg" width="260" alt="Hill 48">
 </td><td>
-<b>Theory.</b> the yield limit depends on the direction: the ellipse of von Mises is stretched with factors from tests at 0°, 45° and 90°.<br><br><b>For.</b> rolled sheet and copper bars, deep drawing.
+<b>Theory.</b> the yield limit depends on the direction. Each stress component gets its own weight: <i>q² = F(σ₂₂−σ₃₃)² + G(σ₃₃−σ₁₁)² + H(σ₁₁−σ₂₂)² + 2Lσ₂₃² + 2Mσ₃₁² + 2Nσ₁₂²</i>. You give six ratios R; with all ratios equal to 1 it is von Mises.<br><br><b>Good for.</b> rolled sheet and copper bars, deep drawing, bending along and across the rolling direction: thickness, force and springback.<br><br><b>Not for.</b> load that changes its sign (no Bauschinger effect), and some aluminium sheets, for which the ellipse does not fit well.<br><br><b>You need.</b> tension tests at 0°, 45° and 90° to the rolling direction, with the ratio r of width strain to thickness strain. The directions come from <code>*ORIENTATION</code>.<br><br><b>Planned cards.</b> <code>*PLASTIC</code> and <code>*POTENTIAL</code>.<br><br><b>Patches.</b> <a href="MANUAL.md#w248">W248</a>, planned, not written yet.
 </td></tr></table>
 
 ### Prony viscoelasticity
@@ -772,7 +794,7 @@ Apart from UCZM, which is the work of James_G, these are only ideas: nothing is 
 <table><tr><td width="280" align="center">
 <img src="images/mat-prony.svg" width="260" alt="Prony viscoelasticity">
 </td><td>
-<b>Theory.</b> the stiffness falls with time as a sum of exponentials: <i>G(t) = G<sub>∞</sub> + Σ G<sub>i</sub> e<sup>−t/τ</sup></i>. After unloading the part recovers slowly.<br><br><b>For.</b> seals, rubber, plastics, loss of clamping force.
+<b>Theory.</b> springs and dampers in parallel. The stiffness falls with time: <i>G(t) = G₀ [1 − Σ g<sub>i</sub> (1 − e<sup>−t/τ<sub>i</sub></sup>)]</i>. Each term takes away the part g of the stiffness around its time τ. After unloading the part recovers slowly, and completely.<br><br><b>Good for.</b> seals, rubber, plastics and adhesives: how much clamping force is left after a day or a year, damping under slow cycles.<br><br><b>Not for.</b> strain that remains for ever, creep of metals (use <code>*CREEP</code>), and large changes of temperature, because the times τ then change, too.<br><br><b>You need.</b> a relaxation test: constant strain, force measured over time, for at least as long as you want to calculate.<br><br><b>Planned cards.</b> <code>*ELASTIC, MODULI=…</code> and <code>*VISCOELASTIC, TIME=PRONY</code>. It works in <code>*VISCO</code> and <code>*DYNAMIC</code>; in <code>*STATIC</code> there is no relaxation.<br><br><b>Patches.</b> <a href="MANUAL.md#w249">W249</a>, planned, not written yet.
 </td></tr></table>
 
 ### Grey cast iron
@@ -780,7 +802,7 @@ Apart from UCZM, which is the work of James_G, these are only ideas: nothing is 
 <table><tr><td width="280" align="center">
 <img src="images/mat-iron.svg" width="260" alt="Grey cast iron">
 </td><td>
-<b>Theory.</b> different strength in tension and in compression, because the graphite flakes open in tension.<br><br><b>For.</b> housings and machine beds.
+<b>Theory.</b> the graphite flakes act as small cracks: they open in tension and carry pressure in compression. So there are two limits: the largest principal stress in tension, and von Mises in compression. In tension the volume grows, which the plastic Poisson ratio describes (about 0.04).<br><br><b>Good for.</b> housings, machine beds, brake parts: where yielding begins at a notch in tension while the compressed side still carries more.<br><br><b>Not for.</b> load cycles, and ductile (nodular) cast iron, which behaves almost like steel. Rupture itself is not calculated.<br><br><b>You need.</b> one curve from a tension test and one from a compression test.<br><br><b>Planned cards.</b> <code>*CAST IRON PLASTICITY</code>, <code>*CAST IRON TENSION HARDENING</code> and <code>*CAST IRON COMPRESSION HARDENING</code>.<br><br><b>Patches.</b> <a href="MANUAL.md#w250">W250</a>, planned, not written yet.
 </td></tr></table>
 
 ### Drucker-Prager
@@ -788,7 +810,7 @@ Apart from UCZM, which is the work of James_G, these are only ideas: nothing is 
 <table><tr><td width="280" align="center">
 <img src="images/mat-dp.svg" width="260" alt="Drucker-Prager">
 </td><td>
-<b>Theory.</b> like Mohr-Coulomb, but with a smooth cone and without edges: <i>q = d + p tan β</i>.<br><br><b>For.</b> soil, powder, simple concrete, some plastics.
+<b>Theory.</b> pressure makes the material stronger, as in Mohr-Coulomb, but the limit is a smooth cone: <i>q = d + p tan β</i>. Without edges the calculation converges more easily. The angle ψ gives the growth of volume while it yields.<br><br><b>Good for.</b> soil, sand, loose powder, simple concrete, some plastics that carry more in compression than in tension.<br><br><b>Not for.</b> clay or powder that is strongly compacted (the cone has no cap), cracks in tension. The angle β is not the friction angle φ of Mohr-Coulomb: from compression tests <i>tan β = 6 sin φ / (3 − sin φ)</i>.<br><br><b>You need.</b> two or more compression tests with different side pressure, or φ and c of the soil.<br><br><b>Planned cards.</b> <code>*DRUCKER PRAGER</code> and <code>*DRUCKER PRAGER HARDENING</code>.<br><br><b>Patches.</b> <a href="MANUAL.md#w251">W251</a>, planned, not written yet.
 </td></tr></table>
 
 ### Concrete with damage
@@ -796,7 +818,7 @@ Apart from UCZM, which is the work of James_G, these are only ideas: nothing is 
 <table><tr><td width="280" align="center">
 <img src="images/mat-conc.svg" width="260" alt="Concrete with damage">
 </td><td>
-<b>Theory.</b> the stiffness falls with the crack: <i>σ = (1−D) E ε</i>. The rupture energy keeps the result independent of the mesh.<br><br><b>For.</b> foundations, anchors.
+<b>Theory.</b> two things happen together: strain that remains and loss of stiffness: <i>σ = (1−D) E (ε − ε<sub>p</sub>)</i>. In tension concrete cracks early, in compression it is crushed later. The energy needed to open a crack is given per area, so the result depends much less on the size of the elements.<br><br><b>Good for.</b> foundations of machines, anchors, slabs: where cracks start, how the load moves to other places, how much the part still carries.<br><br><b>Not for.</b> impact, very high pressure from all sides, and the exact width of each crack. Reinforcement must be modelled separately.<br><br><b>You need.</b> compression strength, tension strength, fracture energy, and the compression curve.<br><br><b>Planned cards.</b> <code>*CONCRETE DAMAGED PLASTICITY</code>, <code>*CONCRETE TENSION STIFFENING</code>, <code>*CONCRETE COMPRESSION HARDENING</code>, and two optional cards for the damage.<br><br><b>Patches.</b> <a href="MANUAL.md#w252">W252</a>, planned, not written yet.
 </td></tr></table>
 
 ### UCZM: cohesive zone model, by James_G

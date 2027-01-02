@@ -6,6 +6,8 @@
 
 **Needs.** No other patch. It applies before or after the others of this list.
 
+**Needed by.** buckling-factor-check (not yet available, see the [manual](../MANUAL.md)), heated-lengths (not yet available, see the [manual](../MANUAL.md)).
+
 **Symptom.** A step changes the temperature, and a `*BUCKLE` step with `PERTURBATION` follows. The buckling factors are wrong, without a message. They do not scale with the load any more: half the load does not give twice the factor.
 
 **Cause.** `arpackbu.c` calculates the stresses of the buckling load from the displacements of this load alone, but `results()` also gets the initial temperatures and those of the previous step. It subtracts the thermal strain, which is not in these displacements. The buckling load gets the false stress -E alpha dT / (1 - 2 nu) (isotropic material) in all three normal directions, and the factor multiplies it as if it were a load.

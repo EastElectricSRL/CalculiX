@@ -4,6 +4,8 @@
 
 **Needs.** No other patch.
 
+**Needed by.** composite-anisotropic-flux (not yet available, see the [manual](../MANUAL.md)).
+
 **Symptom.** `*SECTION PRINT` with `FLUX` stops if the conductivity is not isotropic.
 
 **Cause.** `src/printoutface.f` calls the routine for fluids.

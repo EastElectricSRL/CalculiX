@@ -8,6 +8,8 @@
 
 **Change.** The fix is also his proposal in that issue: apply the default once the contact type is known. I wrote the code for it: `src/contactpairs.f` sets the default of the manual (first elastic constant of the first material, divided by 2) for penalty contact and writes a warning.
 
+**Needed by.** later-penalty-stick-slope (not yet available, see the [manual](../MANUAL.md)).
+
 **How the code works.** The default is set in `contactpairs.f` because `mortar` (the contact type) is -2 until `*CONTACT PAIR` is read. So the test for penalty contact in `frictions.f` fails.
 
 `i` is the surface interaction, found by the loop above the new lines. `elcon(6,1,i)` is the friction coefficient, `elcon(7,1,i)` the stick slope and `elcon(1,1,1)` the first elastic constant of the first material. `frictions.f` uses the same formula.

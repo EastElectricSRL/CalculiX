@@ -6,6 +6,8 @@ Reported in forum topic 710 and by FEA-eng in issue 63. JohnM, Calc_em and Disla
 
 **Needs.** [10-tie-on-2d-and-1d-elements](../10-tie-on-2d-and-1d-elements/README.md), [18-dynamic-reduced-elements](../18-dynamic-reduced-elements/README.md). Apply all in the order of their numbers, this one last.
 
+**Needed by.** [20-rigid-body-explicit](../20-rigid-body-explicit/README.md), [24-force-on-quadratic-shells-explicit](../24-force-on-quadratic-shells-explicit/README.md).
+
 **Symptom.** `*INITIAL CONDITIONS, TYPE=VELOCITY` or `DISPLACEMENT` is ignored without a message.
 
 **Cause.** `src/gen3delem.f` copies the values to the expanded nodes only if the model has temperatures.

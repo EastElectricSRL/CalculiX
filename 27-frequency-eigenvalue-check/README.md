@@ -18,6 +18,8 @@ Disla pointed to [topic 1073](https://calculix.discourse.group/t/1073), where si
 - If more eigenvalues are requested than the model has, the list ends at the number of finite eigenvalues, with a message. The official program prints huge wrong values there.
 - With an external solver library, for example our connector, there is no count, and the `.dat` file says so.
 
+**Needed by.** spooles-singular-cutback (not yet available, see the [manual](../MANUAL.md)), buckling-factor-check (not yet available, see the [manual](../MANUAL.md)).
+
 **How the code works.** `arpack.c` and `arpackcs.c` call `eigencheck` after `dseupd`. Its steps 1 to 8 are described at the top of `src/eigencheck.c`. The count is the number of negative pivots of K-tau*M (Sylvester).
 
 | construction | why |

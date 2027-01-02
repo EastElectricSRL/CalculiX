@@ -8,6 +8,10 @@
 
 **Change.** The main idea is his proposal in that issue: raise `iperturb(1)`, so that the step is iterated without nonlinear strains. He suggested `springs.f` and the value 2. I do it in `statics.f` with the value 4, so that `steps.f` can reset it for the next step. My additions: `CalculiX.c` and `CalculiXstep.c` (the main program for calls from other programs) correct the start value of the energy, and `checkconvergence.c` no longer accepts a solution that is not finite.
 
+**Needed by.** [54-spring1-spring2-tangent](../54-spring1-spring2-tangent/README.md).
+
+**Needed by.** [54-spring1-spring2-tangent](../54-spring1-spring2-tangent/README.md).
+
 **How the code works.**
 
 - `statics.f` gets `matname` as a new argument. `springs.f` stores a nonlinear spring as material `SPRING` with `nelcon(1,*)=-51`. Surface interactions and plastic materials can also have -51, so the name is needed. The test stands before the data line is read, because that part depends on `iperturb(1)`.

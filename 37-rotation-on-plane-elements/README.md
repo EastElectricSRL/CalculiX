@@ -6,6 +6,8 @@
 
 **Needs.** No other patch. It applies before or after the others of this list.
 
+**Needed by.** plane-rotation-nonzero (not yet available, see the [manual](../MANUAL.md)).
+
 **Symptom.** A node of a plane stress, plane strain or axisymmetric element is held in the directions 1 to 6, or a moment acts on it. ccx crashes without a message, or stops with "mpc of type is unknown", or runs. It depends on what was in memory.
 
 **Cause.** For a rotation or a moment `gen3dboun.f` and `gen3dforc.f` generate a mean rotation equation over the nodes `knor(indexk+lstart)` to `knor(indexk+lend)`. `lstart`, `lend`, `linc` and `ialeatoric` are set for shells (`L`) and beams (`B`) only. For other elements the loop runs with undefined values.

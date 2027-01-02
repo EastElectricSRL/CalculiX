@@ -34,6 +34,10 @@
 - The present value of the rotation or moment is found with `ikboun`/`ilboun` and `ikforc`/`ilforc`.
 - `iamboun` is zero (no amplitude) for the new boundary conditions.
 
+**Needed by.** [53-round-beam-section](../53-round-beam-section/README.md). Useful with [16-beam-section-rotation](../16-beam-section-rotation/README.md), [20-rigid-body-explicit](../20-rigid-body-explicit/README.md).
+
+**Needed by.** [53-round-beam-section](../53-round-beam-section/README.md). Useful with [16-beam-section-rotation](../16-beam-section-rotation/README.md), [20-rigid-body-explicit](../20-rigid-body-explicit/README.md).
+
 **Check.** The expected values are explained in the decks (mm, N, s, tonne).
 
 | deck | expected in `*DYNAMIC` | 2.24 and master | patched |

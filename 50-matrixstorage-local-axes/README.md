@@ -4,6 +4,8 @@ I found this while reading the routine for [patch 49](../49-matrixstorage-memory
 
 **Needs.** No other patch. It applies before or after the others of this list. The change is the same for 2.24 and master.
 
+**Needed by.** matrixstorage-global-flag (not yet available, see the [manual](../MANUAL.md)).
+
 **Symptom.** A model has local axes (`*TRANSFORM`) at some of its nodes and its matrices are written with `*FREQUENCY, SOLVER=MATRIXSTORAGE, GLOBAL=NO`. The stiffness matrix (`.sti`) is in local axes, but the mass matrix (`.mas`) can be in global axes. There is no message. Frequencies computed from the two files are then wrong. With `GLOBAL=YES` (the default) both files are in global axes and right.
 
 **Cause.** `src/matrixstorage.c` uses the variable `itrans` for two things. First it says that there are local axes in the model. Then, in the loop which builds the transformation for the stiffness matrix, it is the number of the axes of one node. After this loop it belongs to the last node whose first displacement is an unknown. If this node has no local axes, `itrans` is 0 and the mass matrix is stored as if there were no local axes at all.

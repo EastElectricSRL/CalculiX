@@ -4,6 +4,8 @@
 
 **Needs.** [03-rigid-body-mpc](../03-rigid-body-mpc/README.md), [09-coupling-on-edges](../09-coupling-on-edges/README.md), [10-tie-on-2d-and-1d-elements](../10-tie-on-2d-and-1d-elements/README.md), [12-mpc-between-steps](../12-mpc-between-steps/README.md), [14-rotations-in-several-steps](../14-rotations-in-several-steps/README.md), [15-shell-rotations](../15-shell-rotations/README.md), [16-beam-section-rotation](../16-beam-section-rotation/README.md), [30-dynamic-after-static](../30-dynamic-after-static/README.md). Apply all in the order of their numbers, this one last. Add [17-mean-rotation-memory](../17-mean-rotation-memory/README.md).
 
+**Needed by.** held-rotation-poisson (not yet available, see the [manual](../MANUAL.md)).
+
 **Symptom.** B32 and B32R with `SECTION=CIRC`, no message:
 
 - a prescribed rotation arrives only by about 75 %;

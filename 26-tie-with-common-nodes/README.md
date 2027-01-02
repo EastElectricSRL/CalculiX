@@ -4,6 +4,8 @@
 
 **Needs.** [10-tie-on-2d-and-1d-elements](../10-tie-on-2d-and-1d-elements/README.md). Apply it first.
 
+**Needed by.** tie-plane-warning (not yet available, see the [manual](../MANUAL.md)), tie-same-faces (not yet available, see the [manual](../MANUAL.md)).
+
 **Symptom.** ccx never ends if the slave and master surface of a `*TIE` share nodes, or if the same tie is given twice with slave and master exchanged.
 
 **Cause.** A common node is tied to itself: the equation is 0 = 0.

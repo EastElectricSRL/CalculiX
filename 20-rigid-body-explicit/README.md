@@ -6,6 +6,8 @@ Reported by FEA-eng (issue 59) and sandervdbroek (issue 367, membranes). For tru
 
 **Needs.** [03-rigid-body-mpc](../03-rigid-body-mpc/README.md), [09-coupling-on-edges](../09-coupling-on-edges/README.md), [10-tie-on-2d-and-1d-elements](../10-tie-on-2d-and-1d-elements/README.md), [18-dynamic-reduced-elements](../18-dynamic-reduced-elements/README.md), [19-initial-velocity](../19-initial-velocity/README.md). Apply all in the order of their numbers, this one last. If a `*DYNAMIC` step follows a static one, ccx can stop, crash or give NaN without [30-dynamic-after-static](../30-dynamic-after-static/README.md); add it too, with the patches it needs (12, 14, 15).
 
+**Needed by.** [24-force-on-quadratic-shells-explicit](../24-force-on-quadratic-shells-explicit/README.md).
+
 **Symptom.** ccx stops with a `*RIGID BODY` on shells, beams, trusses or plane elements in `*DYNAMIC, EXPLICIT`. With a force or an `*EQUATION` the mass can be wrong.
 
 **Cause.** The equations of the expanded nodes give a mass matrix that is not diagonal; the other terms are dropped.

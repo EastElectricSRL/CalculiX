@@ -4,6 +4,8 @@
 
 **Needs.** No other patch.
 
+**Needed by.** [19-initial-velocity](../19-initial-velocity/README.md), [20-rigid-body-explicit](../20-rigid-body-explicit/README.md), [24-force-on-quadratic-shells-explicit](../24-force-on-quadratic-shells-explicit/README.md). Useful with [48-dynamic-after-restart](../48-dynamic-after-restart/README.md).
+
 **Symptom.** Wrong start of a `*DYNAMIC` step, or random values, with S4R, CPS4R, CPE4R, CAX4R, M3D4R and B31R.
 
 **Cause.** `src/allocation.f` reserves one integration point, but the mass matrix uses 8. Found and explained by sandervdbroek.

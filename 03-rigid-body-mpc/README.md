@@ -8,6 +8,8 @@
 
 **Change.** The new label in `cascade.c`, similar to `SUBCYCLIC`, is the solution which sandervdbroek suggested in issue 311. I wrote the code and added the changes in `nonlingeo.c` and `nonlinmpc.f`. The reference file of `test/scheibe` was wrong and is replaced.
 
+**Needed by.** [12-mpc-between-steps](../12-mpc-between-steps/README.md), [15-shell-rotations](../15-shell-rotations/README.md), [16-beam-section-rotation](../16-beam-section-rotation/README.md), [20-rigid-body-explicit](../20-rigid-body-explicit/README.md), [23-restart-moments-axisymmetric](../23-restart-moments-axisymmetric/README.md), [24-force-on-quadratic-shells-explicit](../24-force-on-quadratic-shells-explicit/README.md), [30-dynamic-after-static](../30-dynamic-after-static/README.md), [53-round-beam-section](../53-round-beam-section/README.md).
+
 **How the code works.**
 
 - `cascade.c` gives a substituted MPC the label `SUBNONLIN`, as it does with `SUBCYCLIC`. `resultsini.c` needs no change: in a nonlinear step it uses increments for every label except blank, `CYCLIC` and `SUBCYCLIC`.

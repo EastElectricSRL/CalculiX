@@ -4,6 +4,8 @@ I found no issue or forum topic about this (27 December 2026).
 
 **Needs.** No other patch. It applies to 2.24 and to master (`ca981bc`), alone or on top of my patches 01 to 27, which do not change these two files.
 
+**Needed by.** cfd-residual-sum (not yet available, see the [manual](../MANUAL.md)).
+
 **Symptom.** `*CFD` with two or more threads: the residuals in the `.fcv` file differ in every run, and a steady calculation stops at another iteration each time, often too early. In compressible flow with equations or cyclic symmetry the velocities and pressures can be wrong, too. With one thread everything repeats. There is no message.
 
 If `OMP_NUM_THREADS` is not set, the equations are still treated by all cores, although ccx writes "Using up to 1 cpu(s) for CFD".

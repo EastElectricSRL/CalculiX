@@ -4,6 +4,8 @@
 
 **Needs.** No other patch.
 
+**Needed by.** [25-equations-in-modal-dynamics](../25-equations-in-modal-dynamics/README.md). Useful with [14-rotations-in-several-steps](../14-rotations-in-several-steps/README.md), [15-shell-rotations](../15-shell-rotations/README.md), [16-beam-section-rotation](../16-beam-section-rotation/README.md), [23-restart-moments-axisymmetric](../23-restart-moments-axisymmetric/README.md), [53-round-beam-section](../53-round-beam-section/README.md).
+
 **Symptom.** Crash in `*MODAL DYNAMIC` with a moment or a held rotation on a beam or shell, or in a step in which a moment is new.
 
 **Cause.** `src/nonlinmpc.f` writes outside its fields: `nonlingeo.c` does not update their size and `dyna.c` passes null pointers.

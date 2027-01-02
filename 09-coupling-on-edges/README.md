@@ -4,6 +4,8 @@
 
 **Needs.** No other patch.
 
+**Needed by.** [12-mpc-between-steps](../12-mpc-between-steps/README.md), [14-rotations-in-several-steps](../14-rotations-in-several-steps/README.md), [15-shell-rotations](../15-shell-rotations/README.md), [16-beam-section-rotation](../16-beam-section-rotation/README.md), [20-rigid-body-explicit](../20-rigid-body-explicit/README.md), [23-restart-moments-axisymmetric](../23-restart-moments-axisymmetric/README.md), [24-force-on-quadratic-shells-explicit](../24-force-on-quadratic-shells-explicit/README.md), [30-dynamic-after-static](../30-dynamic-after-static/README.md), [53-round-beam-section](../53-round-beam-section/README.md).
+
 **Symptom.** With a surface on the edge of a shell, plane or axisymmetric element the wrong nodes are coupled. A `*DISTRIBUTING` force can be lost without a message.
 
 **Cause.** `src/couplings.f` picks the nodes as for a solid element. Found and explained by sandervdbroek in a comment to issue 207, which was opened by FEA-eng.

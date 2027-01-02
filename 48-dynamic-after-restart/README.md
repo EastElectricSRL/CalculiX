@@ -6,6 +6,8 @@ Related: [issue 358](https://github.com/Dhondtguido/CalculiX/issues/358) by sand
 
 **Needs.** No other patch. It applies before or after the others of this list. For shells, plane elements and B31R add patch 18, too.
 
+**Needed by.** eigenvalues-with-heat-transfer (not yet available, see the [manual](../MANUAL.md)).
+
 **Symptom.** A static step writes a restart file. A second run reads it and starts with an implicit `*DYNAMIC` step. With C3D8R, C3D20R and C3D4, and with elements which are expanded into them (for example S4R), the start of the step is wrong. There is no message. ccx 2.22 on Windows crashes. A `*COUPLED TEMPERATURE-DISPLACEMENT` step after a static step has the same error.
 
 **Cause.** `mi(1)` is the number of integration points per element for which there is memory. After a static step the restart file has the number for the stiffness. The mass matrix for the initial accelerations (`intscheme=1` in `e_c3d.f`) needs more:

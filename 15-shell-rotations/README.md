@@ -4,6 +4,8 @@
 
 **Needs.** [03-rigid-body-mpc](../03-rigid-body-mpc/README.md), [09-coupling-on-edges](../09-coupling-on-edges/README.md), [10-tie-on-2d-and-1d-elements](../10-tie-on-2d-and-1d-elements/README.md), [12-mpc-between-steps](../12-mpc-between-steps/README.md), [14-rotations-in-several-steps](../14-rotations-in-several-steps/README.md). Apply all in the order of their numbers, this one last. A moment that is new in an NLGEOM step can still crash ccx without [17-mean-rotation-memory](../17-mean-rotation-memory/README.md); add it.
 
+**Needed by.** [16-beam-section-rotation](../16-beam-section-rotation/README.md), [30-dynamic-after-static](../30-dynamic-after-static/README.md), [53-round-beam-section](../53-round-beam-section/README.md). Useful with [10-tie-on-2d-and-1d-elements](../10-tie-on-2d-and-1d-elements/README.md).
+
 **Symptom.** Two rotations are held on an inclined shell, for example on a symmetry plane. The third one is blocked too, without a message; the shell is much too stiff.
 
 **Cause.** `src/gen3dboun.f` compares a projected axis with one that is not projected. Published by sandervdbroek.

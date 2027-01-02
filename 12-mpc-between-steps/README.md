@@ -4,6 +4,8 @@
 
 **Needs.** [03-rigid-body-mpc](../03-rigid-body-mpc/README.md), [09-coupling-on-edges](../09-coupling-on-edges/README.md), [10-tie-on-2d-and-1d-elements](../10-tie-on-2d-and-1d-elements/README.md), [14-rotations-in-several-steps](../14-rotations-in-several-steps/README.md). Apply all in the order of their numbers, this one before the last.
 
+**Needed by.** [15-shell-rotations](../15-shell-rotations/README.md), [16-beam-section-rotation](../16-beam-section-rotation/README.md), [23-restart-moments-axisymmetric](../23-restart-moments-axisymmetric/README.md), [24-force-on-quadratic-shells-explicit](../24-force-on-quadratic-shells-explicit/README.md), [30-dynamic-after-static](../30-dynamic-after-static/README.md), [53-round-beam-section](../53-round-beam-section/README.md), explicit-kinematic (not yet available, see the [manual](../MANUAL.md)).
+
 **Symptom.** A frequency or linear step after an NLGEOM step gives wrong values without a message. An NLGEOM step after a linear step stops.
 
 **Cause.** Equations that depend on each other are combined with the coefficients of another step. Published by sandervdbroek.
