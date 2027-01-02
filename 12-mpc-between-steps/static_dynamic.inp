@@ -1,5 +1,5 @@
 ** two equal bars; bar A is moved through a coupling, bar B directly
-** *STATIC, then *DYNAMIC (implicit, slow): by hand u1=0.004 at the middle nodes 9 (A) and 109 (B)
+** *STATIC, then *DYNAMIC (implicit, slow): from theory u1=0.004 at the middle nodes 9 (A) and 109 (B)
 *NODE, NSET=NALL
 1, 0., 0., 0.
 2, 0., 1., 0.

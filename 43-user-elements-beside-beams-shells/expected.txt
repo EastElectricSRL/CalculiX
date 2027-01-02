@@ -1,8 +1,8 @@
 With the patch:
 user_beam          node 12: u3 = 3.0E-01, node 22: u1 = 2.142857E-01, node 23: u1 = 1.071429E-01
 user_shell         nodes 33 43: u1 = -1.125E-02, u2 = 3.0E-02
-user_beam_common   node 12: u1 = 0 -- WRONG, by hand 0.1, no message
-                   node 16: u1 = 0.25 -- WRONG, by hand 0.2
+user_beam_common   node 12: u1 = 0 -- WRONG, theory 0.1, no message
+                   node 16: u1 = 0.25 -- WRONG, theory 0.2
 Without the patch (2.22, 2.24, master): exit code 201 in all four decks.
 With the pull request and the addition:
 user_beam_common   exit code 201, node 12 and user element 9 are named

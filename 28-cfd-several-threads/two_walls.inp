@@ -9,7 +9,7 @@
 **     upper wall (y=1):  vx(i) + vx(1) = 0
 ** All equations contain node 1.
 **
-** Value by hand. ccx corrects the terms of one equation after the other, in the
+** Value from theory. ccx corrects the terms of one equation after the other, in the
 ** order of the node numbers i. With a=vx(i)=5 and b=vx(1) one correction gives
 **     lower wall:  vx(i)=(a+b)/2    vx(1)=(a+b)/2
 **     upper wall:  vx(i)=(a-b)/2    vx(1)=(b-a)/2

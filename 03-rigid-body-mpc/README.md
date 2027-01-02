@@ -17,7 +17,7 @@
 
 **Check.**
 
-| deck | by hand | 2.22, 2.24, master | patched |
+| deck | theory | 2.22, 2.24, master | patched |
 |---|---|---|---|
 | `rigidf2f1.inp`, RF1 at node 90 | 40 | 0 | 40 |
 | `rigidf2f2.inp`, U1 at node 90 | 0.02 | 0 | 0.02 |

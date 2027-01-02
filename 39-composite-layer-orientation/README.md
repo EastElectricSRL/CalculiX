@@ -17,14 +17,14 @@
 
 | | force A | force B |
 |---|---|---|
-| by hand | 1806.25 | 727.5 |
+| theory | 1806.25 | 727.5 |
 | 2.22, 2.24 and master | 168.75 | 1181.18 |
 | patched | 1806.25 | 727.50 |
 
 More models, both versions patched:
 
-- nu12 = 0.3 and u2 = 0: A11 = 46.41776 by hand, 46.41776 in ccx;
-- nu12 = 0.3 and free in y: A11 - A12^2/A22 = 0.4627586 by hand, 0.4627584 with 2 x 2 elements. One single element gives 0.4611, also with the orientation written out, so this is the coarse mesh and not the patch;
+- nu12 = 0.3 and u2 = 0: A11 = 46.41776 from theory, 46.41776 in ccx;
+- nu12 = 0.3 and free in y: A11 - A12^2/A22 = 0.4627586 from theory, 0.4627584 with 2 x 2 elements. One single element gives 0.4611, also with the orientation written out, so this is the coarse mesh and not the patch;
 - S6 with OFFSET and five layers, and a section whose first layer has no orientation: same output as with all orientations written out.
 
 **Note.** Decks with such layers get other results than before. The new ones are the ones described in the manual.

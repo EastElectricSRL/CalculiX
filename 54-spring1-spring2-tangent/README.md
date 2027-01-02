@@ -17,7 +17,7 @@ Newton's method needs the slope at the current elongation. With a slope that is 
 - SPRING1: `u1.n`
 - SPRING2: `u1.n1 - u2.n2`
 
-**Check.** One spring, one free displacement, load 50. By hand u1 = 2 and force 50 in both decks.
+**Check.** One spring, one free displacement, load 50. From theory u1 = 2 and force 50 in both decks.
 
 | | `spring2_soft.inp` | `spring2_stiff.inp` |
 |---|---|---|

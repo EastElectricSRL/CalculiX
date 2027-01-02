@@ -1,7 +1,7 @@
 ** *DISTRIBUTION with an additional rotation of 20 degrees about the local
 ** axis 2. Four separate blocks of glass fibre composite, 2 x 3 x 5, one
 ** C3D20R each, tension 60 in z. The rotation must hold for every line.
-** By hand, with t the angle between the local axis 3 and z:
+** From theory, with t the angle between the local axis 3 and z:
 **   u3 = 60*5*(c^4/E3 + s^4/E1 + s^2 c^2 (1/G13 - 2 nu13/E1))
 **   c = cos t, s = sin t, E1 = 45000, E3 = 12000, G13 = 4500, nu13 = 0.3
 ** block 1: default line,                      t =  0+20:  2.605752E-02

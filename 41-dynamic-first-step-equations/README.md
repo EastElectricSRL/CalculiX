@@ -12,9 +12,9 @@
 
 **Why this is right.** The coefficients of these equations depend on the displacements, so the matrix can only be set up after `nonlinmpc.f`. A static step does it in this order, because there the first call has `newstep=1`. Now the dynamic step does the same. Later increments are not changed. With contact the reset does not happen (`ncont` is not 0), so contact models were right before and stay the same.
 
-**Check.** Both decks are bars of a few C3D8 which are twisted slowly in a first `*DYNAMIC` step, without Poisson effect. Stretch and twist then grow linearly along the bar, so the values in the middle are known by hand.
+**Check.** Both decks are bars of a few C3D8 which are twisted slowly in a first `*DYNAMIC` step, without Poisson effect. Stretch and twist then grow linearly along the bar, so the values in the middle are known from theory.
 
-| deck, node | | by hand | 2.24 and master | patched |
+| deck, node | | theory | 2.24 and master | patched |
 |---|---|---|---|---|
 | `dynamic_twist.inp`, `*KINEMATIC`, node 33 | u1 | 0.018 | 0 | 0.018 |
 | | u2 | -0.0024 | 0 | -0.0023988 |

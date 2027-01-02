@@ -7,7 +7,7 @@
 **   So in .mas the entry (1.1,5.2) is 1/18 and (1.1,5.1) is 0.
 **   Without the fix .mas is in global axes: (1.1,5.1) is 1/18, (1.1,5.2) is 0.
 **
-**   Check by hand: mass between two nodes joined by an edge of the cube:
+**   Check from theory: mass between two nodes joined by an edge of the cube:
 **   3/27/2 = 1/18 = 0.05556, same global direction only. A rigid translation
 **   gives no force (.sti) and the mass density*V = 3 (.mas), if each node
 **   has the components of the translation in its own axes.

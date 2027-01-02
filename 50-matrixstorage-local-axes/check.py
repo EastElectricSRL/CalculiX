@@ -1,4 +1,4 @@
-"""python check.py FOLDER : matrices of the decks ax_*.inp against the values by hand (rigid translation, one entry) and against T*A*T^T of ax_global"""
+"""python check.py FOLDER : matrices of the decks ax_*.inp against the values from theory (rigid translation, one entry) and against T*A*T^T of ax_global"""
 import sys,os,math
 F=sys.argv[1]; bad=0
 def T(deck,n):

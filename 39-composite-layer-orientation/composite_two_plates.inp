@@ -3,7 +3,7 @@
 ** layers have their fibres in x. Layers 90 / - / - / 90.
 ** Plate B, 60 x 20, one S8R: the section is turned by 60 degrees, so these
 ** layers are, too. Layers 0 / - / 90 / - / 0; all nodes are held.
-** By hand (laminate theory, Poisson's ratios 0), stiffness in x:
+** From theory (laminate theory, Poisson's ratios 0), stiffness in x:
 **   fibres 0: E1 = 140000, fibres 90: E2 = 9000, fibres 60:
 **   E1/16 + 9*E2/16 + 3*G12/4 = 17562.5
 **   force A = 5.E-4*25*(0.5*9000 + 1.0*140000) = 1806.25

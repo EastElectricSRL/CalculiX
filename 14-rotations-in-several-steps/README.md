@@ -30,7 +30,7 @@
 | 2.22 | -0.0223 | 2.6E8 |
 | patched | -0.0167 | -0.0263 |
 
-**The same model in the preprocessors.** A shell strip inclined by 30 degrees. Step 1: a moment about y. Step 2: a moment about z is added. U3 at the end in mm, by hand -0.0214 and -0.0337. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
+**The same model in the preprocessors.** A shell strip inclined by 30 degrees. Step 1: a moment about y. Step 2: a moment about z is added. U3 at the end in mm, theory -0.0214 and -0.0337. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
 
 | Model | Element | Without patches | With patches |
 |---|---|---|---|

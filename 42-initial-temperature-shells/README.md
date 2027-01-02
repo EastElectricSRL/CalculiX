@@ -12,7 +12,7 @@
 
 **Why this is right.** The marker is not a temperature. The skipped expanded nodes keep what they have: in step 1 the marker, which is then replaced by the initial value of each expanded node (with the gradient); later the temperature of the step before. Nodes with a `*TEMPERATURE` do not have the marker and are treated as before.
 
-**Check.** `initial_temperature.inp`: shell, plane and beam element, held in the long direction, E = 1000, alpha = 0.001, initial temperature 50. The largest stress by hand is E alpha dT.
+**Check.** `initial_temperature.inp`: shell, plane and beam element, held in the long direction, E = 1000, alpha = 0.001, initial temperature 50. The largest stress from theory is E alpha dT.
 
 | step | expected | 2.24 and master | patched |
 |---|---|---|---|
@@ -22,7 +22,7 @@
 
 48.764 = 1000 x 0.001 x (50 - 1.2357). ccx 2.22 gives the same false stress. The result is also right with NLGEOM, in `*DYNAMIC`, after a restart, with an initial gradient, and if the shell has a `*TEMPERATURE` only in step 1.
 
-**The same model in the preprocessors.** A shell held at both ends, initial temperature 50, two steps without `*TEMPERATURE`. Stress in step 1 and step 2, by hand 0 and 0. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
+**The same model in the preprocessors.** A shell held at both ends, initial temperature 50, two steps without `*TEMPERATURE`. Stress in step 1 and step 2, theory 0 and 0. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
 
 | Model | Element | Without patches | With patches |
 |---|---|---|---|

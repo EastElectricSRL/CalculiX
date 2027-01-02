@@ -1,6 +1,6 @@
 ** One nonlinear spring, one free DOF (node 1, x), pulled by 50.
 ** Force-elongation table: 0.,0. / 10.,1. / 250.,7.
-** Equilibrium by hand: u1 = 2, spring force 50.
+** Equilibrium from theory: u1 = 2, spring force 50.
 ** First slope only: u1 = 5, which is not in equilibrium.
 *NODE,NSET=N
 1,10.,0.,0.

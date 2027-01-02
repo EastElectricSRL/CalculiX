@@ -1,6 +1,6 @@
 ** Two cubes of 1 mm, surface to surface, TABULAR law with 3 points.
 ** The upper cube is moved down by 0.0015 mm; all nodes are held.
-** By hand: pressure = 20+(100-20)*0.5 = 60, force = 60 N
+** From theory: pressure = 20+(100-20)*0.5 = 60, force = 60 N
 *NODE, NSET=NALL
 1, 0., 0., 0.
 2, 1., 0., 0.

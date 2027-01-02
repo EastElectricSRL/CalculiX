@@ -1,7 +1,7 @@
 ** *ELSET, GENERATE with an end value after the last element.
 ** Four separate unit cubes, elements 101 to 104, nodes 1 to 32,
 ** pressure 1 on the top face of every element of the set.
-** By hand: total reaction in z = 4 * 1 * 1 = 4.
+** From theory: total reaction in z = 4 * 1 * 1 = 4.
 ** ccx 2.24: the end value becomes 32 (last node) instead of 104 (last
 ** element); only the first cube is loaded, total reaction 1.
 **

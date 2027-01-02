@@ -5,7 +5,7 @@
 **   Nodes 5 to 8 have local axes, nodes 1 to 4 have none, GLOBAL=NO.
 **   The last node has local axes: right with and without the fix.
 **
-**   Check by hand: mass between two nodes joined by an edge of the cube:
+**   Check from theory: mass between two nodes joined by an edge of the cube:
 **   3/27/2 = 1/18 = 0.05556, same global direction only. A rigid translation
 **   gives no force (.sti) and the mass density*V = 3 (.mas), if each node
 **   has the components of the translation in its own axes.

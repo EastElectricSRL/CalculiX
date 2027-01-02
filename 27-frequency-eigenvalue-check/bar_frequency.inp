@@ -1,5 +1,5 @@
 ** cantilever 10 x 10 x 60 of six C3D20R in one row: the elements have modes with neither stiffness nor mass
-** by hand (Bernoulli): the first two eigenvalues are equal, 1.875104^4*E*I/(rho*A*L^4)=2.140E+08
+** from theory (Bernoulli): the first two eigenvalues are equal, 1.875104^4*E*I/(rho*A*L^4)=2.140E+08
 *NODE, NSET=NALL
 1, 0, 0, 0
 2, 10, 0, 0

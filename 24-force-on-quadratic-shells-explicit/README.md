@@ -18,9 +18,9 @@ I found no issue for it.
 - `&infree[3]` in C is `infree(4)` in Fortran: the highest node number in `iponoel2d`.
 - `iuse` counts how often a degree of freedom is used in equations.
 
-**Check.** `free_s8r_explicit.inp`, a free plate, mean U1 by hand 0.0125. ccx 2.22 gives 0.0030; patched 0.0125.
+**Check.** `free_s8r_explicit.inp`, a free plate, mean U1 from theory 0.0125. ccx 2.22 gives 0.0030; patched 0.0125.
 
-**The same model in the preprocessors.** A free shell with a constant force on its nodes in `*DYNAMIC, EXPLICIT`, mean U1 by hand 0.0125. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
+**The same model in the preprocessors.** A free shell with a constant force on its nodes in `*DYNAMIC, EXPLICIT`, mean U1 from theory 0.0125. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
 
 | Model | Element | Without patches | With patches |
 |---|---|---|---|

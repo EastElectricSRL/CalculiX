@@ -1,6 +1,6 @@
 ** As tabular_pressure.inp, with a gap conductance which depends on
 ** the pressure: 50+(150-50)*60/120 = 100.
-** By hand: heat flow = 100/(1/100+1/100+1/100) = 3333.33
+** From theory: heat flow = 100/(1/100+1/100+1/100) = 3333.33
 *NODE, NSET=NALL
 1, 0., 0., 0.
 2, 1., 0., 0.

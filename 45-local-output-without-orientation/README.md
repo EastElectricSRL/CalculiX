@@ -16,11 +16,11 @@ The wrong values can look correct. If an oriented element has a lower number, th
 
 `extrapolate_se.f` (sensitivity) and `extrapolatefem.f` (CFD with finite elements) have the same test. In the first the case cannot occur today, because all its callers ask for the global system.
 
-**Check.** Two cubes in a row, uniaxial stress 1. The left one has an orientation, for which S11 is 0.64 by hand.
+**Check.** Two cubes in a row, uniaxial stress 1. The left one has an orientation, for which S11 is 0.64 from theory.
 
 | S11 | left cube | common nodes | right cube |
 |---|---|---|---|
-| by hand | 0.64 | 0.82 | 1 |
+| theory | 0.64 | 0.82 | 1 |
 | 2.22 | 0.640 | 0.820 | 1.000 |
 | `oriented_first.inp`, 2.24 and master | 0.640 | **0.640** | **0.640** |
 | `oriented_last.inp`, 2.24 and master | 0.640 | **0.320** | **0** |
@@ -28,7 +28,7 @@ The wrong values can look correct. If an oriented element has a lower number, th
 
 In `oriented_last.inp` the wrong values come from memory which was not set. They can be different on your computer; the issue shows INF and NaN.
 
-`section_print.inp`, force on the end of the right cube, by hand 1, 0, 0:
+`section_print.inp`, force on the end of the right cube, theory 1, 0, 0:
 
 | | force |
 |---|---|

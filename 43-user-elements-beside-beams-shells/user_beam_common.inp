@@ -1,6 +1,6 @@
 ** User element U1 and beam B31 in a line with the common node 12, both ends
 ** clamped, axial force 40000 in node 16.
-** By hand, axial springs E*A/L: U1 200000*200/500 = 80000 (nodes 11-12),
+** From theory, axial springs E*A/L: U1 200000*200/500 = 80000 (nodes 11-12),
 ** B31 200000*160/400 = 80000 (to node 16) and 160000 (nodes 16-17):
 **   u1 = 40000/(160000 + 40000) = 0.2 in node 16, half of it, 0.1, in node 12
 ** The two parts cannot be connected in this way: with our addition ccx

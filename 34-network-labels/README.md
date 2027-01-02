@@ -20,7 +20,7 @@
 
 **Why this is right.** The result must not depend on how a set is written or how elements are numbered. All other lines of the two loops already use `k` and `nelem`.
 
-**Check.** Values by hand are in [expected.txt](expected.txt).
+**Check.** Values from theory are in [expected.txt](expected.txt).
 
 | deck | right | 2.22 | 2.24 and master | patched |
 |---|---|---|---|---|

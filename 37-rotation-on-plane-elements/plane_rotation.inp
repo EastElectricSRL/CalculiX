@@ -1,6 +1,6 @@
 ** a beam and, not connected to it, a plane stress element; both clamped in 1 to 6 at x=0, both in uniaxial tension
 ** plane elements have no rotations, so the rotations of nodes 11 and 14 must not matter
-** by hand: stress 1, strain 1/1000, displacement of nodes 2, 12 and 13 in x: 0.001 (Poisson's ratio is 0)
+** from theory: stress 1, strain 1/1000, displacement of nodes 2, 12 and 13 in x: 0.001 (Poisson's ratio is 0)
 *NODE, NSET=N
 1, 0, 0, 0
 2, 1, 0, 0

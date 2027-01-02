@@ -22,6 +22,6 @@
 | deck | right value | 2.22 | patched |
 |---|---|---|---|
 | `knotmodal.inp` | U3 = 0.06852 (direct integration) | crash | 0.06854 |
-| `mpcfields.inp` | U3 between -0.0435 and -0.0405 (by hand) | crash | -0.0428 |
+| `mpcfields.inp` | U3 between -0.0435 and -0.0405 (theory) | crash | -0.0428 |
 
 **Limits.** `*MODAL DYNAMIC` with an `*EQUATION`, `*KINEMATIC` or `*RIGID BODY` on nodes which are knots needs [25-equations-in-modal-dynamics](../25-equations-in-modal-dynamics/README.md), too.

@@ -1,5 +1,5 @@
 ** #70: orthotropic, local axes turned by 30 degrees about z (C3D8)
-** by hand: q = -K.grad(T); block 0.2 x 0.2 x 0.2; total flux through x=0.2: -1.535898e+00, y=0.2: -1.226795e+01, z=0.2: 6.000000e+01
+** from theory: q = -K.grad(T); block 0.2 x 0.2 x 0.2; total flux through x=0.2: -1.535898e+00, y=0.2: -1.226795e+01, z=0.2: 6.000000e+01
 *NODE, NSET=N
 1, 0, 0, 0
 2, 0.1, 0, 0

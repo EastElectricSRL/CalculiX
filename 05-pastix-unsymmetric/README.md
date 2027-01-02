@@ -22,8 +22,8 @@ The merge loop above writes to `auPtr[kTotal + nzsTotal]`, and then `au` points 
 
 | deck | right value |
 |---|---|
-| `two_cubes_friction.inp` | force at TOP -22860 (by hand) |
-| `four_cubes_gas.inp` | gas 278.46, 258.58, 240.23, 223.29 (by hand) |
+| `two_cubes_friction.inp` | force at TOP -22860 (theory) |
+| `four_cubes_gas.inp` | gas 278.46, 258.58, 240.23, 223.29 (theory) |
 | `two_cubes_silent.inp` | force at TOP -29436 (SPOOLES); master (ca981bc) with PaStiX gave +3301 in one run, with "Job finished" |
 
 ccx 2.22 with SPOOLES gives -22860 in the first deck.

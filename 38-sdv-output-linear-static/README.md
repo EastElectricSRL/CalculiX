@@ -20,7 +20,7 @@
 
 A new SDV request is refused in `*FREQUENCY` and `*BUCKLE`, but a request made in an earlier step stays active. With pull request 234 alone, a linear static step with SDV followed by `*FREQUENCY` passes the first step and still crashes in the second.
 
-**Check.** An elastic material keeps its initial state variables; extrapolation of a linear field is exact. The decks are a rod of two C3D20R along y. By hand SDV1 = 3 and 8 in the two elements, 5.5 in the nodes between them, and SDV2 = 6 y - 4, from -4 to 26 (`expected.txt`). `sdv_static.inp` and `sdv_substructure.inp` need the first patch, the others the addition. The planes x = 0 and z = 0 are held (in `sdv_buckle.inp` the foot is clamped), because C3D20R has zero energy modes.
+**Check.** An elastic material keeps its initial state variables; extrapolation of a linear field is exact. The decks are a rod of two C3D20R along y. From theory SDV1 = 3 and 8 in the two elements, 5.5 in the nodes between them, and SDV2 = 6 y - 4, from -4 to 26 (`expected.txt`). `sdv_static.inp` and `sdv_substructure.inp` need the first patch, the others the addition. The planes x = 0 and z = 0 are held (in `sdv_buckle.inp` the foot is clamped), because C3D20R has zero energy modes.
 
 **Limits.** The extrapolation table in `extrapolate.f` has three to four digits, so the nodal values differ by up to 4e-5 of the largest value. This is not touched. Modes show the state variables of the last step, not a modal quantity.
 

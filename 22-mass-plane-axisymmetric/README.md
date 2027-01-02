@@ -12,9 +12,9 @@
 
 **How the code works.** `nonlingeo.c` computes the mass matrix once, before the first increment, with `mass=1`. In an implicit step it sets `intscheme=1` for this call. The block in `e_c3d.f` which adds the mirrored half (`iperm`) was only executed for `intscheme=0`. `intscheme=1` gives more integration points to C3D8R, C3D20R and C3D4, but these plane and axisymmetric elements have 4 points over half the thickness in both cases. So the block is needed in both cases. I extended the condition and did not copy the block. In this call it therefore also completes the stiffness matrix and the load vector of the element.
 
-**Check.** `mass_plane.inp`, free body, by hand U1 = 0.0125. ccx 2.22 and 2.24 give 0.025; patched 0.0125.
+**Check.** `mass_plane.inp`, free body, theory U1 = 0.0125. ccx 2.22 and 2.24 give 0.025; patched 0.0125.
 
-**The same model in the preprocessors.** A free plate with a constant force in an implicit `*DYNAMIC` step, U1 by hand 0.0125. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
+**The same model in the preprocessors.** A free plate with a constant force in an implicit `*DYNAMIC` step, U1 from theory 0.0125. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
 
 | Model | Element | Without patches | With patches |
 |---|---|---|---|

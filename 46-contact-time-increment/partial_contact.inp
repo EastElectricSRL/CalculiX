@@ -1,6 +1,6 @@
 ** two cubes, only cube 2 touches the plate: contact over a part of the surface
 ** units mm, t, s, N, mJ; contact stiffness 100 N/mm3
-** by hand: stored in the contact 1.6667E-3 mJ, no friction
+** from theory: stored in the contact 1.6667E-3 mJ, no friction
 *NODE, NSET=NALL
 1, -5., -5., -5.
 2, 25., -5., -5.

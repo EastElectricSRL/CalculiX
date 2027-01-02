@@ -1,7 +1,7 @@
 ** a mean rotation MPC (moment on a shell) is created in step 2, it is longer than all MPCs of step 1;
 ** in step 1 linear and nonlinear MPCs are cascaded
 ** cantilever strip, length 10, width 1, thickness 0.2, E=210000, nu=0, S4, clamped by the displacements of the first two node rows
-** tip moment 2 x 0.07 about y: by hand |U3| = 0.0405 (clamped at x=1) to 0.0435 (first bay free to bend), linear theory; node 300: cos(0.1)-1, sin(0.1)
+** tip moment 2 x 0.07 about y: from theory |U3| = 0.0405 (clamped at x=1) to 0.0435 (first bay free to bend), linear theory; node 300: cos(0.1)-1, sin(0.1)
 *NODE, NSET=NALL
 1, 0, 0., 0.
 2, 0, 1., 0.

@@ -4,7 +4,7 @@
 **                   linear step.
 **
 ** The rotation node turns by 0.001 rad (linear step), then by 1 rad (NLGEOM)
-** about y. By hand for nodes 2 and 3 in step 2: U1=10*(cos1-1)=-4.596977,
+** about y. From theory for nodes 2 and 3 in step 2: U1=10*(cos1-1)=-4.596977,
 ** U3=10*sin1=8.414710.
 *NODE, NSET=NALL
 1, 0, 0, 0

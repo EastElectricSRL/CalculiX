@@ -8,12 +8,12 @@
 ** no influence on the answer; it only makes the matrix
 ** unsymmetric.
 **
-** Contact faces, by hand (L/k = 0.2, gap conductance h = 1):
+** Contact faces, theory (L/k = 0.2, gap conductance h = 1):
 **   flux q = 100/(0.2 + 1 + 0.2) = 71.4286
 **   T = 20 + 0.2*q = 34.2857 and T = 120 - 0.2*q = 105.7143
 **   mean temperature rise 7.1429 (lower) and 92.8571 (upper cube)
 **
-** Reaction at TOP, by hand:
+** Reaction at TOP, from theory:
 **   F = A*(d + alpha*L*(7.1429 + 92.8571)) / (2*L/E + 1/K)
 **     = 100*(0.01 + 0.012) / (20/210000 + 1/1.E6) = 22860.0 N
 **

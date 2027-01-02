@@ -16,7 +16,7 @@
 
 **Check.** A column 1 x 1 x 20, clamped at the bottom, heated without stress. First buckling factor:
 
-| deck | by hand (Euler) | 2.22, not patched | patched |
+| deck | theory (Euler) | 2.22, not patched | patched |
 |---|---|---|---|
 | `column_heated.inp` | 10.80 | 4.774 | 10.7808 |
 | the same with pressure 1 instead of 10 | 107.95 | 6.576 | 107.808 |

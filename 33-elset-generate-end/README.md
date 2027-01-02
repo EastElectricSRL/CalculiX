@@ -10,7 +10,7 @@
 
 **Why the change is right.** A set `first, last, step` is read everywhere as "from `first` while less than `last`, and `last`". `ne` is the largest valid element number, `nk` belongs to nodes. The lines before guarantee `first <= ne`. The value now agrees with the warning. Decks without this warning are not affected.
 
-**Check.** `set_end_lost.inp`: four cubes with pressure 1, reaction 4 by hand; ccx 2.24 gives 1. `set_end_beyond.inp`: the same with other numbers; ccx 2.24 writes outside its fields in `solidsections.f` and aborts.
+**Check.** `set_end_lost.inp`: four cubes with pressure 1, reaction 4 from theory; ccx 2.24 gives 1. `set_end_beyond.inp`: the same with other numbers; ccx 2.24 writes outside its fields in `solidsections.f` and aborts.
 
 **Limits.** If the end value is not `first + n*step`, `ne` itself is still added to the set; this is the same for node sets. A step of zero or less is not checked when the end value is replaced. The set is cut at the highest number known where the card stands: define elements first.
 

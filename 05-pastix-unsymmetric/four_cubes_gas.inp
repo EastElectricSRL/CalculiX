@@ -7,7 +7,7 @@
 ** Cube: bottom at 20, k = 50, height L = 10, top face A = 100,
 ** film coefficient h = 1, so A/(1/h + L/k) = 100/1.2 = 83.333.
 **
-** Gas temperature behind cube i, by hand:
+** Gas temperature behind cube i, from theory:
 **   T(i) = 20 + 280*(1000/1083.333)**i
 **        = 278.4615, 258.5799, 240.2276, 223.2870
 **

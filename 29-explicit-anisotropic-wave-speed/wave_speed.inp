@@ -1,7 +1,7 @@
 **
 ** wave_speed.inp: three separate free cubes of 10 mm (C3D8), explicit dynamics,
 ** units mm, N, s, tonne. ccx prints the wave speed of each material and the
-** first time increment. By hand:
+** first time increment. From theory:
 **
 ** material 1, orthotropic, D1212 different from D2323, no orientation:
 **   the fastest wave runs along (1,1,0) with

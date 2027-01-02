@@ -14,7 +14,7 @@
 
 The two `if` are nested on purpose. Fortran may evaluate both sides of an `.and.`, and `elcon(7,...)` exists only if `ncmat_` is at least 7. The same file does this for `elcon(3,...)`.
 
-**Check.** `friction4.inp`, tangential force by hand: 10.5 in step 2, 20 in step 3.
+**Check.** `friction4.inp`, tangential force from theory: 10.5 in step 2, 20 in step 3.
 
 | | step 2 | step 3 |
 |---|---|---|

@@ -1,7 +1,7 @@
 ** User elements US3 (shell) in one model with ordinary shells S3.
 ** Two separate sheets 30 x 20, thickness 2, tension 120 in y (force 7200
 ** on the edge y = 20). Four US3 around a middle node, and two S3.
-** By hand, both sheets, nu = 0.25:
+** From theory, both sheets, nu = 0.25:
 **   u2 = 120*20/80000 = 0.03 at y = 20
 **   u1 = -0.25*120*30/80000 = -0.01125 at x = 30
 ** ccx 2.24 stops: "first thickness in node 1 of element 11 is zero".

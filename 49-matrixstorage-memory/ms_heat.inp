@@ -5,7 +5,7 @@
 **   1 thread).
 **
 **   The bottom has the temperature 0, the top is free: 4 equations.
-**   Check by hand, with T=1 in all 4 top nodes: sum of all entries of the
+**   Check from theory, with T=1 in all 4 top nodes: sum of all entries of the
 **   full symmetric matrix (.con contains one triangle: off-diagonal entries
 **   count twice)   conductivity*A/L = 10
 **   file .dof: 5.0 6.0 7.0 8.0

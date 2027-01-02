@@ -19,7 +19,7 @@
 - `storecontactprop.f`: a tied spring has the same stiffness in tension and in compression, so its period 2π√(m/K) does not depend on the sign of the force. It is now used in tension too.
 - Only master, `calcenergy.f`, `results.c`, `CalculiX.h`: since `ca981bc` the energy of surface-to-surface contact is read from the wrong place. It is stored behind the `ne0` structural elements and read without `ne0`. The energies in the log are wrong, there is "energy lost due to friction" without friction, and the balance of energy also controls the increment. 2.24 does not have this error.
 
-**Check.** A steel cube of 10 mm and a fixed plate, speed v = 1000 mm/s, m = 7.8E-6 t, K = 1E4 N/mm. By hand the peak force is v√(Km) = 279.3 N.
+**Check.** A steel cube of 10 mm and a fixed plate, speed v = 1000 mm/s, m = 7.8E-6 t, K = 1E4 N/mm. From theory the peak force is v√(Km) = 279.3 N.
 
 | | increments | time reached | peak force |
 |---|---|---|---|
@@ -34,11 +34,11 @@ With `*DYNAMIC, DIRECT` and increments of 1E-7 s both give 279.1 N in 2.24 and m
 
 | | stored in the contact | lost by friction |
 |---|---|---|
-| by hand, 2.22 and 2.24 | 5.0020E-3 | 1.9996E-2 |
+| theory, 2.22 and 2.24 | 5.0020E-3 | 1.9996E-2 |
 | master | **4.6709E-3** | **1.8672E-2** |
 | master, patched | 5.0020E-3 | 1.9996E-2 |
 
-**The same model in the preprocessors.** The cube of `impact_gap.inp` with one element for the cube and one for the plate. Time reached and peak force, by hand 279.3 N. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
+**The same model in the preprocessors.** The cube of `impact_gap.inp` with one element for the cube and one for the plate. Time reached and peak force, theory 279.3 N. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
 
 | Model | Element | Without patches | With patches |
 |---|---|---|---|
@@ -52,10 +52,10 @@ The gmsh deck has its mesh from [impact.geo](preprocessors/impact.geo); the othe
 
 - The time increments change in such models, so the results change a little too.
 - If the balance of energy is violated, the program halves the increment. With an open gap this has no lower limit except the smallest increment, and with node to surface the increment then grows by only 1 % each time. Such a job needs more increments, so set `INC` high enough. One of my small decks stopped at its `INC=301` after 67 % of the time; with `INC=5000` it reached the end after 519 increments (run on master). Without the patch it is stuck after the first increment.
-- An older error stays in 2.24: with surface-to-surface contact where only a part of the points touches, the contact energy in the log is wrong (topic 4392). `partial_contact.inp`, by hand 1.6667E-3 mJ: 2.22 and 2.24 give 0, master 1.6482E-3, master with this patch 1.6667E-3. `CELS` in the `.dat` file is not changed by this patch: in such a model it stays wrong in both versions (0 in this deck). For node to surface I only read the code: there the energy is stored and read in a similar way in both versions.
+- An older error stays in 2.24: with surface-to-surface contact where only a part of the points touches, the contact energy in the log is wrong (topic 4392). `partial_contact.inp`, theory 1.6667E-3 mJ: 2.22 and 2.24 give 0, master 1.6482E-3, master with this patch 1.6667E-3. `CELS` in the `.dat` file is not changed by this patch: in such a model it stays wrong in both versions (0 in this deck). For node to surface I only read the code: there the energy is stored and read in a similar way in both versions.
 - With `TIED` the increment is limited to one period of the contact spring, now in tension as it already was under pressure. A stiff tied contact gives small increments.
 
-**Tested.** Alone, on 2.24 (`57a4e71`) and master (`ca981bc`), Linux aarch64, PaStiX 6.4.0. 24 small impact decks with 1 and 4 threads on both versions, one of them only up to its `INC` (see Limits); on master also nine decks for the energies, compared with values by hand.
+**Tested.** Alone, on 2.24 (`57a4e71`) and master (`ca981bc`), Linux aarch64, PaStiX 6.4.0. 24 small impact decks with 1 and 4 threads on both versions, one of them only up to its `INC` (see Limits); on master also nine decks for the energies, compared with values from theory.
 
 The full test suite with 1 and 4 threads on 2.24 and with 1 thread on master: with 1 thread no `.dat`, `.sta` or `.frd` file changed. With 4 threads six `*CFD` decks (`couette1`, `couette2`, `couette5`, `couseg`, `cousegcomp`, `slant`) differ. For five of them the difference is at most 3E-5 of the largest value in the file. For `cousegcomp` it is 0.003 of the value, more than between two clean runs of mine (0.0002). The changed lines are only reached in `*DYNAMIC` steps with contact, which these decks do not have, and `*CFD` with several threads changes from run to run without this patch as well (see patch 28). `poi2dturb` with 4 threads could not be judged for the same reason. Only three decks of the suite reach `checkimpacts.f` (`contdamp1`, `contdamp2`, `contdamp3`); their increments did not change. Together with the other patches I only checked that it applies.
 

@@ -29,14 +29,14 @@ The coefficients on the right add up to 2, so a translation passes. The equation
 
 **Check.** Round bar, diameter 10, length 100.
 
-| deck | by hand | 2.24 | patched |
+| deck | theory | 2.24 | patched |
 |---|---|---|---|
 | `round_bar_torsion_held.inp`, U2 at node 6 | 0.2055 | 0.0255 | 0.2085 |
 | `round_bar_turned.inp`, U2 at node 11 | 1 | 0.7543 | 1.0000 |
 
 The two decks are also in the patch, as `beamcirchold` and `beamcircrot` of the test suite.
 
-**The same model in the preprocessors.** A round bar, diameter 10, length 100, turned by 0.01 at one end. Displacement of the other end in mm, by hand 1. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
+**The same model in the preprocessors.** A round bar, diameter 10, length 100, turned by 0.01 at one end. Displacement of the other end in mm, theory 1. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
 
 | Model | Element | Without patches | With patches |
 |---|---|---|---|
@@ -49,8 +49,8 @@ The gmsh deck has its mesh from [round.geo](preprocessors/round.geo); the other 
 
 **Limits.**
 
-- **Results change:** `beammix` and `section4` of the test suite; their new references are in the patch. In `section4` the stress of the round bar is now uniform, 1.7593e5, as by hand.
-- **With a Poisson ratio a held rotation still makes the bar too stiff**, for all sections: the tie also blocks the change of shape of the section in bending. Reported by sandervdbroek in [issue 326](https://github.com/Dhondtguido/CalculiX/issues/326), not solved here. The two decks above have nu = 0. The first one with nu = 0.3 (0.2065 by hand):
+- **Results change:** `beammix` and `section4` of the test suite; their new references are in the patch. In `section4` the stress of the round bar is now uniform, 1.7593e5, as in theory.
+- **With a Poisson ratio a held rotation still makes the bar too stiff**, for all sections: the tie also blocks the change of shape of the section in bending. Reported by sandervdbroek in [issue 326](https://github.com/Dhondtguido/CalculiX/issues/326), not solved here. The two decks above have nu = 0. The first one with nu = 0.3 (0.2065 from theory):
 
   | torsion held | 2.24 | patched |
   |---|---|---|

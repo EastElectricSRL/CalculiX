@@ -14,7 +14,7 @@
 - `gencontelem_f2f.f` and `gencontelem_n2f.f`: `cfile` had 33 characters, now 132 like `jobnamef`.
 - `getglobalresults.c` has two kinds of callers. With `*irefine==1` the name is `jobname.urf.frd` and ends with `'\0'`, so it is copied whole with `strcpy2`. A file name from the deck is still cut at the first blank.
 
-**Check.** Put a file `my.frd` next to `my bar.inp` and run `ccx -i "my bar"`. Elongation by hand: 0.005.
+**Check.** Put a file `my.frd` next to `my bar.inp` and run `ccx -i "my bar"`. Elongation from theory: 0.005.
 
 - 2.22, 2.24, master: `my.dat` is written, `my.frd` is gone.
 - patched: `my bar.dat` is written, `my.frd` stays.

@@ -1,7 +1,7 @@
 ** Two elastic cubes of 1 mm which touch each other, no initial overlap.
 ** The top is moved down by 0.003 mm in four increments.
 ** Springs in series: cubes 2.1E5 N/mm each, contact 2.E4 N/mm.
-** By hand: 0.003/(2/2.1E5+1/2.E4) = 50.4 N at the end, linear in time:
+** From theory: 0.003/(2/2.1E5+1/2.E4) = 50.4 N at the end, linear in time:
 ** 12.6, 25.2, 37.8, 50.4 N
 *NODE, NSET=NALL
 1, 0., 0., 0.

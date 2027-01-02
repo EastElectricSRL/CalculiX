@@ -2,7 +2,7 @@
 ** displacement only (Y and Z fixed). Poisson number 0.
 ** The mass matrix of C3D8R has one integration point per element: its
 ** rank is 2, so there are 2 finite eigenvalues. 3 are requested.
-** By hand: K=EA/L*(1 -1;-1 1) and M=rho*A*L/4*(1 1;1 1) per element give
+** From theory: K=EA/L*(1 -1;-1 1) and M=rho*A*L/4*(1 1;1 1) per element give
 ** lambda(k)=4E/(rho*L^2)*tan^2((2k-1)*pi/(4n)), k=1..n:
 ** (L=10: length of an element, n=2) 1.847708e+11, 6.276768e+12
 *NODE, NSET=NALL

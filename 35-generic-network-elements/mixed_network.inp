@@ -1,6 +1,6 @@
 ** water through three equal restrictors in series, mass flow 10 kg/s, area 0.01 m2, loss coefficient 2
 ** at node 4 a generic network element (6, no TYPE on its *FLUID SECTION card) carries 1 g/s to node 12
-** by hand: velocity 10/(1000*0.01)=1 m/s, loss per restrictor 2*1000*1**2/2=1000 Pa
+** from theory: velocity 10/(1000*0.01)=1 m/s, loss per restrictor 2*1000*1**2/2=1000 Pa
 ** total pressure: node 8 1.00E5 (given), node 6 1.01E5, node 4 1.02E5, node 2 1.03E5
 ** temperature: 300 in all end nodes, also in node 12 (the flow brings the temperature of node 4)
 *NODE, NSET=N

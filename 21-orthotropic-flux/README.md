@@ -18,6 +18,6 @@
 
 I do not call `thermmodel.f`, because it also writes to `xstiff`. `seven` is a variable because `ident2.f` is called like this in the other routines. The three new arguments come from `resultsprint.f`, the only caller. The prototype in `CalculiX.h` was out of date before; no C routine uses it.
 
-**Check.** `flux_orthotropic.inp`, by hand -1.5359, -12.268 and 60. ccx 2.22 and 2.24 stop; patched: right.
+**Check.** `flux_orthotropic.inp`, theory -1.5359, -12.268 and 60. ccx 2.22 and 2.24 stop; patched: right.
 
 **Limits.** A composite shell with anisotropic layers stops with a message.

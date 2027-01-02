@@ -1,7 +1,7 @@
 ** Two rigid cubes of 1 mm which touch each other, friction 0.1,
 ** stick slope 2000. The upper one is pressed 0.001 mm down and
 ** moved sideways at the same time, four increments.
-** By hand about 1.40 N at the end of step 1, see README.md
+** From theory about 1.40 N at the end of step 1, see README.md
 *NODE, NSET=NALL
 1, 0., 0., 0.0
 2, 1., 0., 0.0

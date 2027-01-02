@@ -27,14 +27,14 @@
 | deck | right value | 2.22 | patched |
 |---|---|---|---|
 | `rigidturned.inp`, first eigenvalue | 1.0336E7 (same model, not turned) | 2.0439E7 | 1.0336E7 |
-| `rigidshell1.inp`, step 2, node 2, U1 and U3 | -4.596977, 8.414710 (by hand) | stops | right |
+| `rigidshell1.inp`, step 2, node 2, U1 and U3 | -4.596977, 8.414710 (theory) | stops | right |
 
 Dynamic step after a static step:
 
 | deck | right value, step 2, U1 of nodes 9 and 109 | earlier patch 12 | corrected |
 |---|---|---|---|
 | `static_explicit.inp` | 2.93793E-3 (official 2.24, and the bar without coupling) | 2.00000E-3, no message | 2.93793E-3 |
-| `static_dynamic.inp` | 4.0E-3 (by hand) | crash | 3.999985E-3 |
+| `static_dynamic.inp` | 4.0E-3 (theory) | crash | 3.999985E-3 |
 
 The official test suite was run with 4 threads on both versions, twice with the correction and twice without it. The correction causes no difference; none of the decks with other values there reaches the new line.
 

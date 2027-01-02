@@ -2,7 +2,7 @@
 ** section 1.5 x 1, two C3D20R with length 2 and 3, tension 88 at y = 5.
 ** ccx 2.24: segmentation fault after the solution.
 ** u2 at y = 5: 88*5/110000 = 0.004.
-** By hand: an elastic material keeps its initial state variables. In the
+** From theory: an elastic material keeps its initial state variables. In the
 ** nodes (.frd file):  SDV1 = 3 for y < 2, 8 for y > 2, mean value 5.5 at
 ** y = 2; SDV2 = 6*y - 4, that is -4, 2, 8, 17, 26 at y = 0, 1, 2, 3.5, 5.
 ** The planes x = 0 and z = 0 are planes of symmetry: C3D20R has zero-energy

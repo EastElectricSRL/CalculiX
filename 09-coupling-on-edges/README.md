@@ -22,6 +22,6 @@
 | `membranemoments.f` | Checks this last moment. `calinput.f` calls it after all cards of the step are read, because the loads are not known earlier. |
 | `readinput.c` | Puts the thickness, section and normal cards before `*COUPLING` in the reading order. |
 
-**Check.** `coupling_plane.inp`, end displacement by hand: 0.01. ccx 2.22 and 2.24 give 0; patched 0.01.
+**Check.** `coupling_plane.inp`, end displacement from theory: 0.01. ccx 2.22 and 2.24 give 0; patched 0.01.
 
 **Limits.** Beams have no usable face: ccx now stops with a message. It also stops for a moment about the straight edge of a membrane, which cannot carry it.

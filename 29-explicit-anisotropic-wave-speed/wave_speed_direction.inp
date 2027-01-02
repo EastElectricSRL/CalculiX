@@ -4,7 +4,7 @@
 **
 ** Free block of 2x2x2 C3D8 elements, edge h=10, step force on the
 ** face y=0, *DYNAMIC,EXPLICIT, one thread. All Poisson ratios are
-** zero, so by hand (rho=2.E-9):
+** zero, so from theory (rho=2.E-9):
 **
 **   along x: rho*c**2=E1= 50000   c= 5.0E6
 **   along y: rho*c**2=E2=200000   c=10.0E6   (largest)

@@ -1,6 +1,6 @@
 ** Counterpart of temp_missing.inp: the file is there (run temp_make.inp
 ** first). Must give the same before and after the patch.
-** By hand: u1 at x=1 is 1.2E-5 * (120-20) * 1 = 1.2E-3.
+** From theory: u1 at x=1 is 1.2E-5 * (120-20) * 1 = 1.2E-3.
 **
 *NODE, NSET=NALL
 1, 0., 0., 0.

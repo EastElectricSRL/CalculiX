@@ -1,5 +1,5 @@
 ** air, one orifice, a split and two orifices; the network elements have the numbers 2 to 9, element 1 is a solid
-** by hand (flow through an orifice, kappa=1005/(1005-287)=1.39972, T=300, A=1E-4):
+** from theory (flow through an orifice, kappa=1005/(1005-287)=1.39972, T=300, A=1E-4):
 ** element 3: 6.17314E-2 for the pressures 3.0E5 and 2.255221E5; element 5: 1.06388E-2 for 2.222164E5 and 2.2E5
 ** element 8 (choked): 5.10926E-2 for 2.189623E5; the last two add up to the first
 *NODE, NSET=N

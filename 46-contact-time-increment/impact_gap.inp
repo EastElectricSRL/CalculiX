@@ -1,6 +1,6 @@
 ** steel cube, 10 mm, hits a fixed plate; units mm, t, s, N
 ** gap 0.004 mm, speed v = 1000 mm/s, mass m = 7.8E-6 t, contact stiffness K = 1E4 N/mm
-** by hand: peak force v*sqrt(K*m) = 279.3 N, contact lasts pi*sqrt(m/K) = 87.7E-6 s
+** from theory: peak force v*sqrt(K*m) = 279.3 N, contact lasts pi*sqrt(m/K) = 87.7E-6 s
 *NODE, NSET=NALL
 1, -5., -5., -5.
 2, 15., -5., -5.

@@ -1,5 +1,5 @@
 ** #306: one free CPS4 element, total force F=1 in x, implicit *DYNAMIC
-** by hand at t = 0.1: m = 2*2*0.1*rho, U1 = F*t^2/(2m) = 0.0125, kinetic energy 0.0125; half the mass yields 0.025
+** from theory at t = 0.1: m = 2*2*0.1*rho, U1 = F*t^2/(2m) = 0.0125, kinetic energy 0.0125; half the mass yields 0.025
 *NODE, NSET=N
 1, -1, -1, 0
 2, 1, -1, 0

@@ -18,6 +18,6 @@
 - The loop in `tiedcontact.c`: Fortran cannot enlarge a C field. If `nodempc` is too small, `mpcinsert.f` changes nothing, `ilate` stays at this equation, C enlarges the fields and calls again. `cascade.c` enlarges them in the same way. The new addresses go back through `nodempcp` and `coefmpcp`, as before.
 - `contains`: these small routines share the local lists. `move_alloc` enlarges a list, like `RENEW` in C.
 
-**Check.** U3 at the top, by hand 0.002: `tie_common.inp` (common nodes) and `tie_reversed.inp` (tie given in both directions). ccx 2.22 does not end and repeats the same warning; patched 0.002.
+**Check.** U3 at the top, theory 0.002: `tie_common.inp` (common nodes) and `tie_reversed.inp` (tie given in both directions). ccx 2.22 does not end and repeats the same warning; patched 0.002.
 
 **Limits.** Equations 0 = 0 written only with `*EQUATION` are not treated. The same faces under two surface names are not recognized as the same surface. On plane elements a node tied to itself is left out without a warning.

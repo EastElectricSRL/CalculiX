@@ -2,7 +2,7 @@
 ** the end about y is 0.0044 rad, prescribed with a MEANROT *MPC: node 77
 ** holds the axis in its coordinates and the angle in its first degree of
 ** freedom. The first step is *DYNAMIC and slow, inertia is negligible.
-** By hand, the twist grows linearly along the bar:
+** From theory, the twist grows linearly along the bar:
 **   angle = 0.0044*y/22, u1 = angle*z, u3 = -angle*x
 **   node 13 (y= 5, x=z=3): 0.003, 0, -0.003
 **   node 23 (y=15, x=z=3): 0.009, 0, -0.009

@@ -1,7 +1,7 @@
 ** Column 1 x 1 x 20, clamped at the bottom, free at the top. Step 1 heats it
 ** by 1 degree; it can expand freely, so there is no stress. Step 2: *BUCKLE
 ** with PERTURBATION, pressure 10 on the top.
-** By hand (Euler): pi^2*E*I/(4*L^2*A) = 107.95, factor 10.80.
+** From theory (Euler): pi^2*E*I/(4*L^2*A) = 107.95, factor 10.80.
 ** This mesh without heating: 10.7806.
 *NODE, NSET=NALL
 1, -0.5, -0.5, 0

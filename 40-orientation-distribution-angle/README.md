@@ -14,7 +14,7 @@
 
     1/Ez = cos(t)^4/E3 + sin(t)^4/E1 + sin(t)^2 cos(t)^2 (1/G13 - 2 nu13/E1),  u3 = 60 * 5/Ez
 
-| block | t | by hand | 2.24 and master | patched |
+| block | t | theory | 2.24 and master | patched |
 |---|---|---|---|---|
 | 1, default line | 0 + 20 | 2.605752E-2 | 2.605752E-2 | 2.605752E-2 |
 | 2 | 35 + 20 | 1.954157E-2 | 2.576656E-2 | 1.954157E-2 |

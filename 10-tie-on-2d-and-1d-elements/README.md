@@ -24,9 +24,9 @@
 | `checkeigdof.c`, `&nactdofeig` | Stops if the equation numbers differ from those of the `*FREQUENCY` step; it keeps a copy of them in `nactdofeig`. Address of a pointer: the routine allocates or resizes the field with `RENEW`, so the caller needs the new address. `tiedcontact.c` does the same with `&nodempc`. |
 | `electromagnetics.c`, `NULL` | Passed with 0 elements, so `iponor` and `knor` are never read. |
 
-**Check.** `tie_plane.inp`, uniform stress. By hand: vertical stress 1, displacement at the top 0.002. ccx 2.22 and 2.24 give more than 1e12; patched: exact.
+**Check.** `tie_plane.inp`, uniform stress. From theory: vertical stress 1, displacement at the top 0.002. ccx 2.22 and 2.24 give more than 1e12; patched: exact.
 
-**The same model in the preprocessors.** Two plane plates joined with `*TIE`, stress 1, displacement at the top in mm, by hand 0.002. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
+**The same model in the preprocessors.** Two plane plates joined with `*TIE`, stress 1, displacement at the top in mm, theory 0.002. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
 
 | Model | Element | Without patches | With patches |
 |---|---|---|---|

@@ -1,6 +1,6 @@
 ** Two cubes in a row, uniaxial stress 1 along x. The left cube is oriented and
 ** is read last, the right cube has no orientation.
-** By hand, S11 on *EL FILE, GLOBAL=NO: left cube (x=0) 0.64, right cube (x=2) 1,
+** From theory, S11 on *EL FILE, GLOBAL=NO: left cube (x=0) 0.64, right cube (x=2) 1,
 ** common nodes (x=1) 0.82, the mean of both.
 *NODE, NSET=NALL
 1, 0, 0, 0

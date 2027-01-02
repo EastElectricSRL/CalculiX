@@ -1,5 +1,5 @@
 ** one axisymmetric element between r=1 and r=2, axial tension; the nodes at the bottom are also held in the rotations
-** by hand: axial stress 3.1831, displacement of nodes 3 and 4 in y: 3.1831E-3 (Poisson ratio 0, E=1000, length 1)
+** from theory: axial stress 3.1831, displacement of nodes 3 and 4 in y: 3.1831E-3 (Poisson ratio 0, E=1000, length 1)
 *NODE, NSET=N
 1, 1, 0, 0
 2, 2, 0, 0

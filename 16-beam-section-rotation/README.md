@@ -23,7 +23,7 @@
 - `(icascade==2)?nodempcref:nodempc`: the angle is found as term 13. `cascade.c` can change the terms; `nodempcref` is the copy made before.
 - `beamrotstiff.f` calls `beamsectionrot.f` twice per displacement, with +h and -h (central difference).
 
-**Check.** `beam_turned_section.inp`, tip by hand: U1 = 0, U2 = -0.02857. ccx 2.22 and 2.24 give U1 = 0.0495; patched U1 = 0, U2 = -0.02857.
+**Check.** `beam_turned_section.inp`, tip from theory: U1 = 0, U2 = -0.02857. ccx 2.22 and 2.24 give U1 = 0.0495; patched U1 = 0, U2 = -0.02857.
 
 **The same beam in the preprocessors.** Cantilever of 100 mm, section 10 x 10 mm turned by 30 degrees, rotation of 0.01 rad about x at the tip. Tip displacement in mm, beam theory U1 = 0, U2 = -0.5. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
 

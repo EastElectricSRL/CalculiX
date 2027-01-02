@@ -1,5 +1,5 @@
 ** #63: free flight of one S4 element, velocity (0.5,-1,2), no load, 0.01 s
-** by hand at the end: U = (0.005,-0.01,0.02), V = the start velocity, kinetic energy = 0.2625
+** from theory at the end: U = (0.005,-0.01,0.02), V = the start velocity, kinetic energy = 0.2625
 *NODE, NSET=N
 1, 0, 0, 0.
 2, 1, 0, 0.

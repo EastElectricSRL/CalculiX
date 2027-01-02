@@ -1,5 +1,5 @@
 ** #59: free rigid S4R element, force F=1 in x at the reference/rotation node in the centre
-** by hand at t = 0.1: U1(ref) = F*t^2/(2m) = 0.0125
+** from theory at t = 0.1: U1(ref) = F*t^2/(2m) = 0.0125
 *NODE, NSET=N
 1, -1, -1, 0
 2, 1, -1, 0

@@ -1,5 +1,5 @@
 ** Bar 10 x 1 x 1 mm, one C3D8 element, E = 200000, nu = 0, pulled with 100 N
-** By hand: elongation = F L / (E A) = 100*10/(200000*1) = 0.005 mm
+** From theory: elongation = F L / (E A) = 100*10/(200000*1) = 0.005 mm
 *NODE, NSET=NALL
 1, 0., 0., 0.
 2, 10., 0., 0.

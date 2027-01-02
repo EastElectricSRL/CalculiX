@@ -1,6 +1,6 @@
 ** As set_end_lost.inp, but elements 1 to 4 and nodes 101 to 132, and the
 ** set is used for *SOLID SECTION.
-** By hand: total reaction in z = 4.
+** From theory: total reaction in z = 4.
 ** ccx 2.24: the set gets the elements 1 to 132, of which 128 do not exist;
 ** *SOLID SECTION writes outside its fields.
 **

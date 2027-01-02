@@ -1,5 +1,5 @@
 ** the tie is given twice, the second time with slave and master exchanged
-** by hand: strain 0.001, U3=0.001 at the interface and 0.002 at the top
+** from theory: strain 0.001, U3=0.001 at the interface and 0.002 at the top
 *NODE,NSET=NALL
 1,0.0,0.0,0.0
 2,1.0,0.0,0.0

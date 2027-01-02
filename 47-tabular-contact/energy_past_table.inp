@@ -1,5 +1,5 @@
 ** Node to surface, TABULAR law, overlap 0.003 mm, past the last point.
-** By hand: energy = 20*0.001/2+(20+100)/2*0.001+100*0.001 = 0.17 mJ
+** From theory: energy = 20*0.001/2+(20+100)/2*0.001+100*0.001 = 0.17 mJ
 *NODE, NSET=NALL
 1, 0., 0., 0.
 2, 1., 0., 0.

@@ -1,6 +1,6 @@
 ** steel cube, 10 mm, TIED to a fixed plate, starts to move away from it; units mm, t, s, N
 ** speed v = 1000 mm/s, mass m = 7.8E-6 t, contact stiffness K = 1E4 N/mm
-** by hand: peak tension v*sqrt(K*m) = 279.3 N at 43.9E-6 s
+** from theory: peak tension v*sqrt(K*m) = 279.3 N at 43.9E-6 s
 *NODE, NSET=NALL
 1, -5., -5., -5.
 2, 15., -5., -5.

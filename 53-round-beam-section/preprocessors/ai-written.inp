@@ -1,6 +1,6 @@
 ** Round bar, diameter 10, length 100, free at one end. The other end is
 ** turned by 0.01 rad about z. The bar must follow as a rigid body.
-** By hand: U2 = 0.01*100 = 1 at node 11.
+** From theory: U2 = 0.01*100 = 1 at node 11.
 ** ccx 2.24: 0.7543. With the patch: 1.0000.
 *NODE, NSET=NALL
 1, 0., 0., 0.

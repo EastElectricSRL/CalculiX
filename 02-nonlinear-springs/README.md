@@ -17,6 +17,6 @@
 
 **SPRING1 and SPRING2 also need patch [54](../54-spring1-spring2-tangent/README.md)**: the repair by JayMirzaei from [pull request 357](https://github.com/Dhondtguido/CalculiX/pull/357), thank you. I tested both together. Without 54 the tangent of these springs is wrong: the deck below gives u1 = 1.989 in step 1 and stops with an error in step 2.
 
-**Check.** `spring_two_steps.inp`, by hand: u1 = 2, force 50. ccx 2.22, 2.24 and master give 1.25 and 42.5; patched with 54: 2 and 50. The deck follows the pattern of the deck by sandervdbroek in issue 335.
+**Check.** `spring_two_steps.inp`, from theory: u1 = 2, force 50. ccx 2.22, 2.24 and master give 1.25 and 42.5; patched with 54: 2 and 50. The deck follows the pattern of the deck by sandervdbroek in issue 335.
 
 **Limits.** The change in `CalculiXstep.c` has no test. A load above the end of the table now stops with an error; with NLGEOM and a solid next to the spring it can still give a huge value. `*VISCO` and `*COMPLEX FREQUENCY` are not tested.

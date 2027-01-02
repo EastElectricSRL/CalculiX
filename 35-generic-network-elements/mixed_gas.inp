@@ -1,5 +1,5 @@
 ** air through two equal orifices in series; at node 4 a generic network element (5, no TYPE) carries 1.E-5 to node 12
-** by hand: the same flow through both orifices, see the formula in gas_split.inp of the folder PR-192
+** from theory: the same flow through both orifices, see the formula in gas_split.inp of the folder PR-192
 *NODE, NSET=N
 1, 0, 0, 0
 2, 1, 0, 0

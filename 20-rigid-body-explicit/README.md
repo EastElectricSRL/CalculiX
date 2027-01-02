@@ -29,13 +29,13 @@ Finite results do not change. NaN with exit code 0 in explicit steps was reporte
 - The check at the end of the explicit branch in `nonlingeo.c` (correction) reads the solution once per increment. An explicit step usually solves no system of equations and has no convergence check, so nothing else would notice NaN.
 - `rigidnope.f` (new) replaces three equal `if` blocks; it also knows shells, beams and plane elements.
 
-**Check.** `rigid_explicit.inp`, by hand U1 = 0.0125. ccx 2.22 and 2.24 stop; patched 0.0125.
+**Check.** `rigid_explicit.inp`, theory U1 = 0.0125. ccx 2.22 and 2.24 stop; patched 0.0125.
 
 For the correction:
 
 | deck | right | 2.22 and 2.24 | patches 01 to 28 before the correction | corrected |
 |---|---|---|---|---|
-| `beam_static_explicit.inp`, U3 of the tip after half a period and after one period | -5.67 and -1.92 (by hand); -5.60 and -1.92 (solid elements) | "singular system of equations" | NaN, exit code 0 | with patch 30: -5.58 and -1.93 |
+| `beam_static_explicit.inp`, U3 of the tip after half a period and after one period | -5.67 and -1.92 (theory); -5.60 and -1.92 (solid elements) | "singular system of equations" | NaN, exit code 0 | with patch 30: -5.58 and -1.93 |
 | `block_plane_explicit.inp` (`*MPC, PLANE`) | not possible in an explicit step, see the deck | NaN, exit code 0 | NaN | stops with a message, exit code 201 |
 
 I tested the correction together with patches 01 to 04 and 07 to 28, the correction of patch 12 and an earlier version of patch 30 that differs in a few lines, on Linux x86_64 with PaStiX 6.5 and one thread: 1398 small models with beams, shells and rigid bodies give identical `.dat` files with and without it. In the full test suite it stops no deck. This set also had one correction of patch 27 that is not published yet. I did not compile it together with 29, and not on aarch64. The small file also applies to the official source, but I did not compile it there.

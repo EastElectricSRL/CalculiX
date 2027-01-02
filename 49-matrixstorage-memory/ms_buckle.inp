@@ -5,7 +5,7 @@
 **
 **   The bottom is fixed, the top moves only in x and z: 8 equations.
 **   The top is loaded with 4 forces of -25 in z: stress s_zz=-100.
-**   Check by hand, sums over the full symmetric matrix (.sti, .str contain
+**   Check from theory, sums over the full symmetric matrix (.sti, .str contain
 **   one triangle: off-diagonal entries count twice)
 **     u_z=1 in the 4 top nodes: stiffness  E*A/L       = 1000
 **     u_x=1 in the 4 top nodes: stiffness  G*A/L       =  500

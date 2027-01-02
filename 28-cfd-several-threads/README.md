@@ -25,7 +25,7 @@ If `OMP_NUM_THREADS` is not set, the equations are still treated by all cores, a
 
 | deck | right value | 2, 3, 4 threads, unpatched | patched |
 |---|---|---|---|
-| `two_walls.inp`, vx of node 1 | -3 (by hand) | often -1 or 3; almost no run has all nodes right | -3, all nodes right |
+| `two_walls.inp`, vx of node 1 | -3 (theory) | often -1 or 3; almost no run has all nodes right | -3, all nodes right |
 | `couette_flow.inp`, iterations | 252 (one thread) | 133 to 252 | 252 |
 | `test/poi2dturb.inp`, iterations | 535 (one thread) | 465 to 537 | 535 |
 | `test/cousegcomp.inp`, `.dat` file | as with one thread | 2 threads: same; 3 and 4: different in all runs, pressure up to 1 % off | same in all runs |
@@ -34,7 +34,7 @@ A second series of 50 runs each, with a separate build, confirmed the table. In 
 
 With one thread, all 16 `*CFD` decks of the test suite give identical `.dat`, `.frd` and `.fcv` files with and without the patch. With 4 threads and the patch they repeat exactly; without it `slant.inp` stops after about 1800 instead of 2625 iterations.
 
-`two_walls.inp` is one iteration of a uniform flow with 403 equations that all use node 1; the values by hand are explained in the deck. `couette_flow.inp` is the flow between a fixed and a moving wall, exact solution vx = y.
+`two_walls.inp` is one iteration of a uniform flow with 403 equations that all use node 1; the values from theory are explained in the deck. `couette_flow.inp` is the flow between a fixed and a moving wall, exact solution vx = y.
 
 **Try it.** In an empty folder with the two decks, on Linux:
 

@@ -18,9 +18,9 @@ A node in several elements is visited several times. This is needed, because eac
 
 For axisymmetric elements `phi=(k-2)*thicke/2` is minus half the sector angle for `k=1`, zero for `k=2` and plus half for `k=3`, as for the coordinates in `gen3dfrom2d.f`. The loop comes after the call of `gen3dtemp.f`, which copies the radial value without turning it.
 
-**Check.** `velocity_shell.inp`, free flight, by hand (0.005, -0.01, 0.02). ccx 2.22 and 2.24 give 0; patched: exact.
+**Check.** `velocity_shell.inp`, free flight, theory (0.005, -0.01, 0.02). ccx 2.22 and 2.24 give 0; patched: exact.
 
-**The same model in the preprocessors.** A free shell with the initial velocity (0.5, -1, 2), displacement after 0.01 s, by hand (0.005, -0.01, 0.02). Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
+**The same model in the preprocessors.** A free shell with the initial velocity (0.5, -1, 2), displacement after 0.01 s, theory (0.005, -0.01, 0.02). Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
 
 | Model | Element | Without patches | With patches |
 |---|---|---|---|

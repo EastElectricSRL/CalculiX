@@ -1,5 +1,5 @@
 ** User elements U1 (beam) in one model with ordinary beams B31.
-** The two parts are not connected. By hand:
+** The two parts are not connected. From theory:
 ** U1, two elements, simply supported, length 600, force 70 at midspan:
 **   u3 = P*L^3/(48*E*I) = 70*600^3/(48*70000*15000) = 0.3      (node 12)
 ** B31, clamped at both ends, length 900, axial force 54000 at x = 300:

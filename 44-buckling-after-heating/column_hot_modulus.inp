@@ -1,6 +1,6 @@
 ** The column of column_heated.inp, heated by 100 degrees without stress.
 ** E = 210000 at 0 degrees and 105000 at 100 degrees; pressure 5 on the top.
-** By hand (Euler, E = 105000): 53.97, factor 10.80. With the E of the
+** From theory (Euler, E = 105000): 53.97, factor 10.80. With the E of the
 ** initial temperature it would be 21.59.
 *NODE, NSET=NALL
 1, -0.5, -0.5, 0

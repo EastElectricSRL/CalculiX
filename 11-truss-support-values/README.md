@@ -15,4 +15,4 @@
 - The removed line was `ilboun(id)=nboun`. `gen3dboun.f` has the same line, but there `id` was found in `ikboun`. In `gen3dtruss.f` the last search was in `ikmpc`, so `id` is a position in another list.
 - Type `M` instead of `B`: `boundarys.f` deletes all conditions of type `B` for `OP=NEW`. `gen3dsurf.f`, `gen3dconnect.f` and `gen3dfrom2d.f` use type `M` for conditions which the program generates.
 
-**Check.** `truss_supports.inp`, step 2, all supports move by 0.001. By hand, node 3: U1 = 0.001, U2 = 0.000663. ccx 2.22 gives 0.0005 and 0.000163; patched: right.
+**Check.** `truss_supports.inp`, step 2, all supports move by 0.001. From theory, node 3: U1 = 0.001, U2 = 0.000663. ccx 2.22 gives 0.0005 and 0.000163; patched: right.

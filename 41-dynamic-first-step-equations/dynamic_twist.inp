@@ -2,7 +2,7 @@
 ** The end is coupled to node 900 with *KINEMATIC. The first step is
 ** *DYNAMIC and slow, inertia is negligible. Node 900 moves by 0.03 in x
 ** and turns by 0.002 rad about x; no Poisson effect.
-** By hand, stretch and twist grow linearly along the bar:
+** From theory, stretch and twist grow linearly along the bar:
 **   u1 = 0.03*x/100, angle = 0.002*x/100, u2 = -angle*z, u3 = angle*y
 **   node 23 (x= 30, y=z=2): 0.009, -0.0012, 0.0012
 **   node 33 (x= 60, y=z=2): 0.018, -0.0024, 0.0024

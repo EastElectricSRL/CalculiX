@@ -10,7 +10,7 @@ I found this while reading the routine for [patch 49](../49-matrixstorage-memory
 
 **Change.** The first use gets its own variable, `ilocal`. The three tests which select global or local storage read `ilocal`.
 
-**Check.** Five decks: one C3D8 cube without supports, density 3. `check.py` compares the files with two values known by hand:
+**Check.** Five decks: one C3D8 cube without supports, density 3. `check.py` compares the files with two values known from theory:
 
 - the mass between two nodes joined by an edge is 3/27/2 = 1/18, only between equal global directions;
 - a rigid translation gives no force and the mass 3, if each node has the components of the translation in its own axes.

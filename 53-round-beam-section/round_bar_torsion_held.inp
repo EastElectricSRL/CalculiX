@@ -1,6 +1,6 @@
 ** Round bar, diameter 10, length 100, simply supported, 1000 N at midspan.
 ** The torsion is held in every node. This must not change the bending.
-** By hand: F*L^3/(48*E*I) + F*L/(4*0.9*G*A) = 0.2055 at node 6.
+** From theory: F*L^3/(48*E*I) + F*L/(4*0.9*G*A) = 0.2055 at node 6.
 ** ccx 2.24: 0.0255. With the patch: 0.2085.
 *NODE, NSET=NALL
 1, 0., 0., 0.

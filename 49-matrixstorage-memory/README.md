@@ -10,15 +10,15 @@ I found this with the memory checker of gcc, in the test deck `beamb2.inp`. I fo
 
 **Change.** One line before the file is closed: `SFREE(nactdofinv);`. The field is local; no other routine uses it.
 
-**Check.** Five decks with one element: `ms_freq.inp`, `ms_buckle.inp`, `ms_heat.inp`, `ms_transf.inp` (local axes) and `ms_cyclic.inp` (cyclic symmetry). By hand, for a ccx with 4-byte integers: 4 directions (0 to 3), 8 nodes, so 128 bytes are lost. `beamb2.inp` and `beamf4.inp` of the test suite have 261 nodes: 4176 bytes.
+**Check.** Five decks with one element: `ms_freq.inp`, `ms_buckle.inp`, `ms_heat.inp`, `ms_transf.inp` (local axes) and `ms_cyclic.inp` (cyclic symmetry). From theory, for a ccx with 4-byte integers: 4 directions (0 to 3), 8 nodes, so 128 bytes are lost. `beamb2.inp` and `beamf4.inp` of the test suite have 261 nodes: 4176 bytes.
 
 | ccx with AddressSanitizer | five small decks | `beamb2`, `beamf4` |
 |---|---|---|
-| by hand | 128 bytes each | 4176 bytes each |
+| theory | 128 bytes each | 4176 bytes each |
 | without the patch | 128 bytes each, `matrixstorage.c:574` | 4176 bytes each, `matrixstorage.c:574` |
 | patched | nothing lost | nothing lost |
 
-The heads of the small decks also give the sums of the matrices by hand (for `ms_cyclic.inp` only their size); the files agree with them, with and without the patch.
+The heads of the small decks also give the sums of the matrices from theory (for `ms_cyclic.inp` only their size); the files agree with them, with and without the patch.
 
 **Limits.** This patch changes only the memory. While reading the routine I found another error: with local axes at some of the nodes and `GLOBAL=NO`, the mass matrix can be written in global axes. It is repaired in [patch 50](../50-matrixstorage-local-axes/README.md).
 

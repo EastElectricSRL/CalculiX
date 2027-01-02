@@ -1,5 +1,5 @@
 ** The cubes of oriented_first.inp with *SECTION PRINT, SOF on the end face (x=2)
-** of the cube without orientation. By hand: force 1, 0, 0.
+** of the cube without orientation. From theory: force 1, 0, 0.
 *NODE, NSET=NALL
 1, 0, 0, 0
 2, 1, 0, 0

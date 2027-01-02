@@ -48,9 +48,9 @@ With three frequencies requested, ccx gives 0.01463 mm in both directions, with 
 
 `beam_sens_freq_coord2.inp` of the test suite has the eigenvalue -1.25111e14 (complete solution of the matrices with LAPACK). Without the patch it is missing. With the patch it is found, with a warning that the stiffness matrix is not positive definite. So the list differs from the reference file; the same holds for `beam_sens_freq_coord3.inp`. The lists of `segmentbeam.inp`, `segmenttet.inp` and `fullseg.inp` change too (double eigenvalues).
 
-For the correction (by hand: see the decks):
+For the correction (theory: see the decks):
 
-| deck | by hand | 2.22 | earlier patch 27 | corrected |
+| deck | theory | 2.22 | earlier patch 27 | corrected |
 |---|---|---|---|---|
 | `bar_frequency.inp`, C3D20R, first two eigenvalues | 2.140E8 twice (Bernoulli) | 2.13796E8 twice | -8.15E8, -6.96E8, warning | 2.13796E8 twice |
 | `bar_mass_2_3.inp`, C3D8R, 3 requested | 2 values: 1.847708E11, 6.276768E12 | -9.36E24, then the two right values | not run separately | the two right values |

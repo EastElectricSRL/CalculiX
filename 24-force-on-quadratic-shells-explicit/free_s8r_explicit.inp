@@ -1,5 +1,5 @@
 ** free S8R plate 1 x 1 x 0.1, density 1 (mass m=0.1), force F=8*0.125=1 in x
-** by hand at t=0.05: U1=F*t**2/(2*m)=0.0125 (mean of the plate)
+** from theory at t=0.05: U1=F*t**2/(2*m)=0.0125 (mean of the plate)
 *NODE, NSET=N
 1, 0, 0, 0
 2, 1, 0, 0

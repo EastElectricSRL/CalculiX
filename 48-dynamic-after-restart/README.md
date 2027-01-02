@@ -36,7 +36,7 @@ The second deck has no `*ELEMENT` card, so `allocation.f` does not see the eleme
 | 1 | **2.806056E-4** | 4.049273E-4 | 4.049273E-4 |
 | 20 | **9.140119E-3** | 9.198092E-3 | 9.198092E-3 |
 
-By hand for the end of the step: stress 100 MPa, u = 100 t/(density · wave speed) = 9.524E-3 mm for a bar without discretization error; ten elements give a little less.
+From theory for the end of the step: stress 100 MPa, u = 100 t/(density · wave speed) = 9.524E-3 mm for a bar without discretization error; ten elements give a little less.
 
 2.22 gives 4.034120E-4 and 9.197753E-3 with `two_steps.inp`. A separate small program for this bar gives the same. 2.24 and master differ from this by 0.4 % in the first increment, also without restart: see the first point of "Limits".
 

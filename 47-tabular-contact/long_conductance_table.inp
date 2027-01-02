@@ -1,6 +1,6 @@
 ** LINEAR law, pressure 60; the table of the gap conductance has 30 points
 ** and gives 100 at this pressure.
-** By hand: heat flow = 100/(1/100+1/100+1/100) = 3333.33
+** From theory: heat flow = 100/(1/100+1/100+1/100) = 3333.33
 *NODE, NSET=NALL
 1, 0., 0., 0.
 2, 1., 0., 0.

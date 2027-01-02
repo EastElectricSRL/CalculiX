@@ -34,9 +34,9 @@ B, C and D give the same wrong number in every run.
 - If a direction has a larger value, its eigenvector is the next direction. Since n and the eigenvector can be exchanged in C, the value cannot decrease.
 - Where the old search was right, its result is kept unchanged.
 
-**Check.** Both decks are explained by hand in their comments (mm, N, s, tonne).
+**Check.** Both decks are explained with the theory in their comments (mm, N, s, tonne).
 
-| deck | value | right, by hand | 2.24 and master | patched |
+| deck | value | right, from theory | 2.24 and master | patched |
 |---|---|---|---|---|
 | `wave_speed.inp` | speed, material 1 (cause B) | 8660254 | 7071068 | 8660254 |
 | | speed, material 2 (cause C) | 9287088 | 5711668 | 9287088 |
@@ -46,7 +46,7 @@ B, C and D give the same wrong number in every run.
 | | time increment | 5.309225e-7 | 1.061845e-6 | 5.309225e-7 |
 | | largest displacement | 0.28126 (*) | NaN, exit code 0 | 0.28126 |
 
-(*) not by hand: from the same body with axes 1 and 2 exchanged, which ccx calculates correctly also without the patch.
+(*) not from theory: from the same body with axes 1 and 2 exchanged, which ccx calculates correctly also without the patch.
 
 With 2.22 on Windows I get the same wrong speeds and increments and the same NaN; only material 3 is right there.
 

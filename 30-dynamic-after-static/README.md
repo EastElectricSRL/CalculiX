@@ -39,7 +39,7 @@
 | deck | expected in `*DYNAMIC` | 2.24 and master | patched |
 |---|---|---|---|
 | `beam_moved_then_dynamic.inp` | all nodes stay at u1 = 1 | "singular system of equations" | 1.000000 |
-| `beam_loaded_then_dynamic.inp` | tip stays at its static value; by hand 0.1916 | diverges | 0.1914 (static: 0.1914) |
+| `beam_loaded_then_dynamic.inp` | tip stays at its static value; from theory 0.1916 | diverges | 0.1914 (static: 0.1914) |
 | `beam_turned_in_dynamic.inp` | tip goes to u2 = 100 sin 0.2 = 19.8669 | segmentation fault | 19.8673 |
 | `beam_offset_joint_dynamic.inp` | finite values | NaN, "Job finished" | finite, at most 0.0424 |
 | `shell_static_dynamic_amplitude.inp` | tip stays at its static value 0.26146 | segmentation fault at random | 0.26146 |

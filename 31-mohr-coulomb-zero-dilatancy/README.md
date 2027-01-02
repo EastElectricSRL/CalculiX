@@ -18,7 +18,7 @@
 
 `mohr_coulomb_yield.inp`: phi = 30, c = 10, so k = 3 and 2 c sqrt(k) = 34.641; yield if k s1 - s3 = 34.641. It has the right values before and after the patch:
 
-| axial stress | by hand | ccx |
+| axial stress | theory | ccx |
 |---|---|---|
 | compression, side pressures 0 and 2 | -34.6410 | -34.6410 |
 | compression, side pressures 10 and 12 | -64.6410 | -64.6410 |

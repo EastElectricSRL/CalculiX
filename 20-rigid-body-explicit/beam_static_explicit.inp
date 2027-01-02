@@ -1,6 +1,6 @@
 ** Beam bent in a static step, then an explicit dynamic step in which the load is doubled suddenly.
 ** Cantilever 100 x 10 x 10 of 16 B31 elements, clamped at node 1, F = 1000 at node 17.
-** By hand: w0 = F L^3/(3 E I) + F L/(k G A) = 1.9048 + 0.0149 = 1.9196 (static, load F).
+** From theory: w0 = F L^3/(3 E I) + F L/(k G A) = 1.9048 + 0.0149 = 1.9196 (static, load F).
 ** Load 2F from t = 0: w(t) = 2 w0 - w0*(0.9707 cos(w1 t) + 0.0247 cos(w2 t) + ..), first period
 ** T1 = 2 pi/w1 = 1.193E-3. Second step ends at t = 6.E-4 (half a period): U3 = -5.67.
 ** Third step ends at t = 1.2E-3 (one period): U3 = -1.92 (back at w0).

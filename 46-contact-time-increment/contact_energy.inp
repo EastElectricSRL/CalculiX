@@ -1,6 +1,6 @@
 ** cube pressed d = 1E-3 mm into a fixed plate and moved 0.01 mm sideways, friction 0.2
 ** units mm, t, s, N, mJ; contact stiffness 100 N/mm3, area 100 mm2
-** by hand: stored in the contact 5.002E-3 mJ, lost by friction 1.9996E-2 mJ
+** from theory: stored in the contact 5.002E-3 mJ, lost by friction 1.9996E-2 mJ
 *NODE, NSET=NALL
 1, -5., -5., -5.
 2, 25., -5., -5.

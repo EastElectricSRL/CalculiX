@@ -12,13 +12,13 @@ The pull request alone is not recommended: it repairs the false stop, but opens 
 
 **What is right.** User elements are not expanded, so they do not belong in this list. If the two parts have no common node the results are exact: `user_beam.inp` 0.3 and 0.2142857, `user_shell.inp` 0.03 and -0.01125.
 
-**Why not alone.** `user_beam_common.inp`: a U1 beam and a B31 beam share node 12. After the expansion the B31 has new nodes. `gen3dconnect.f` ties them to the old node for solid, spring and mass elements, but not for user elements. The parts are not connected: node 12 does not move, by hand it moves by 0.1, and the job ends without a message. Without the patch the false stop prevents this. The defect in `gen3dconnect.f` is older than the pull request, but the patch makes it reachable.
+**Why not alone.** `user_beam_common.inp`: a U1 beam and a B31 beam share node 12. After the expansion the B31 has new nodes. `gen3dconnect.f` ties them to the old node for solid, spring and mass elements, but not for user elements. The parts are not connected: node 12 does not move, from theory it moves by 0.1, and the job ends without a message. Without the patch the false stop prevents this. The defect in `gen3dconnect.f` is older than the pull request, but the patch makes it reachable.
 
 The result even depends on the load: with a force on node 12 itself (also a very small one) the program makes an equation for this node, and the parts are connected as by a hinge. The same happens with plane elements.
 
 **The addition.** `addition.patch`, 20 lines. ccx stops if a node belongs to a user element and to a beam, shell or plane element, and names the node and the element. Two parts can be connected with separate nodes and `*EQUATION`.
 
-| deck | by hand | pull request alone | with the addition |
+| deck | theory | pull request alone | with the addition |
 |---|---|---|---|
 | `user_beam.inp`, `user_shell.inp` | 0.3 and 0.2142857; 0.03 and -0.01125 | right | right |
 | `user_beam_common.inp` | 0.1 | 0, no message | stops, names node 12 and element 9 |

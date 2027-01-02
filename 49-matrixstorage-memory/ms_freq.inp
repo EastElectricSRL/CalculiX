@@ -4,7 +4,7 @@
 **   it allocates (run with LeakSanitizer, 1 thread).
 **
 **   The bottom is fixed, the top moves only in z: 4 equations.
-**   Check by hand, with u_z=1 in all 4 top nodes (u_z=z in the cube):
+**   Check from theory, with u_z=1 in all 4 top nodes (u_z=z in the cube):
 **   sum of all entries of the full symmetric matrix (.sti, .mas contain
 **   one triangle: off-diagonal entries count twice)
 **     stiffness   E*A/L            = 1000

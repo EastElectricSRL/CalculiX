@@ -33,9 +33,9 @@ There is no message.
 2. g is always measured in the geometry at the start of the step. A point which had no opposite face there has g = 0. The same holds for a step in which a contact pair is activated again by `*MODEL CHANGE`.
 3. Each cutting edge adds at most half of the number of corners: 8, 12, 18, 27, 40. There is now room for 40. Some tests which read a field before its start or behind its end are split in two.
 
-**Check.** Small decks, most of them two cubes of 1 mm; the values by hand are in the decks. 2.22, 2.24 and master give the same values without the patch, except where noted.
+**Check.** Small decks, most of them two cubes of 1 mm; the values from theory are in the decks. 2.22, 2.24 and master give the same values without the patch, except where noted.
 
-| deck | by hand | without | patched |
+| deck | theory | without | patched |
 |---|---|---|---|
 | `tabular_pressure.inp`, force | 60 N | **0** | 60.00 N |
 | `tabular_conductance.inp`, heat flow | 3333.3 | **3151 to 3206** (not always the same) | 3333.3 |
@@ -45,7 +45,7 @@ There is no message.
 | `cut_face.inp`, force | 126.0 N | **78.7 N** | 122.3 N |
 | `energy_past_table.inp`, node to surface, contact energy | 0.17 | **9999.87** | 0.17 |
 
-Friction by hand: stick slope 2000 N/mm³, friction coefficient 0.1. In increments 1 and 2 the cube slips: at t = 0.5 the friction force is 0.1·10 = 1 N. Then it sticks: 1 + 2000·0.0002 = 1.4 N.
+Friction from theory: stick slope 2000 N/mm³, friction coefficient 0.1. In increments 1 and 2 the cube slips: at t = 0.5 the friction force is 0.1·10 = 1 N. Then it sticks: 1 + 2000·0.0002 = 1.4 N.
 
 The 3 % which remain in `cut_face.inp` are not from the sizes: the program cuts with straight lines between the nodes and integrates in its own points of the cut face. A separate small script which does the same gives 122.34 N too.
 
@@ -60,7 +60,7 @@ The 3 % which remain in `cut_face.inp` are not from the sizes: the program cuts 
 
 **Tested.** All three parts together, on 2.24 (`57a4e71`) and master (`ca981bc`), Linux aarch64, PaStiX 6.4.0:
 
-- 49 small decks with 1 and 4 threads on both versions, compared with values by hand, 24 of them at every increment (sliding, new and lost contact, several steps, `*MODEL CHANGE`, `*CLEARANCE`), and the seven decks here.
+- 49 small decks with 1 and 4 threads on both versions, compared with values from theory, 24 of them at every increment (sliding, new and lost contact, several steps, `*MODEL CHANGE`, `*CLEARANCE`), and the seven decks here.
 - With AddressSanitizer in the files of this patch, 2.24, 1 thread, SPOOLES, 51 decks: no memory error in these files; without the patch there are errors in 43 decks. One of these decks, a table which is passed in the first iterations, stops with SPOOLES with and without the patch; with PaStiX it now finishes with the right value.
 - The full test suite with 1 and 4 threads on both versions. With 1 thread only `changefric`, `fricloop` and `plate` (rounding) change. With 4 threads some `*CFD` decks differ too, as they do from run to run without this patch (see patch 28); the largest difference is 0.007 in `cousegcomp` (2.24); two clean runs of this deck differ by up to 0.009. `poi2dturb` could not be judged for the same reason. The suite has no deck with a surface-to-surface `TABULAR` law.
 

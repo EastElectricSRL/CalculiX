@@ -14,7 +14,7 @@
 
 **Why this is right.** The routine asks whether a branch mixes gas, liquid and channel elements. A generic element has no such type, it only carries heat with a given mass flow, so it cannot make a branch inhomogeneous. `nident` needs a sorted field; `envtemp.f` fills `ieg` in increasing order. All end nodes of typed elements are in `itg` when the check is called, also those shared with a generic element, because `envtemp.f` adds them again.
 
-**Check.** Values by hand are in [expected.txt](expected.txt).
+**Check.** Values from theory are in [expected.txt](expected.txt).
 
 | deck | right | 2.22 | 2.24 and master | patched |
 |---|---|---|---|---|

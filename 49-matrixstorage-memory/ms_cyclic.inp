@@ -5,7 +5,7 @@
 **   1 thread).
 **
 **   Nodes 3, 4, 7, 8 depend on nodes 2, 1, 6, 5 (turned by 90 degrees).
-**   Check by hand: 4 independent nodes*3 directions = 12 complex equations;
+**   Check from theory: 4 independent nodes*3 directions = 12 complex equations;
 **   .sti and .mas have 24 rows (real and imaginary part), .dof 12 lines.
 **   Without the fix 4 (integer)*4 (directions 0..3)*8 (nodes) = 128 bytes
 **   are lost.

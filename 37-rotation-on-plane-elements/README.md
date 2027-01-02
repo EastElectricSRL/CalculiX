@@ -14,7 +14,7 @@
 
 **Why this is right.** Plane and axisymmetric elements interpolate displacements only; no term of their stiffness contains a rotation of a node. An SPC on such a rotation cannot change the solution. A moment has no conjugate degree of freedom, so there would be no equilibrium: it cannot be ignored. `gen3dforc.f` already stops in this way if the node is a knot without rotations.
 
-**Check.** Values by hand are in [expected.txt](expected.txt).
+**Check.** Values from theory are in [expected.txt](expected.txt).
 
 | deck | right | 2.22 | 2.24 and master | patched |
 |---|---|---|---|---|
@@ -24,7 +24,7 @@
 
 AddressSanitizer on 2.24: read outside a field in `usermpc.f:321` (`axi_rotation`), crash in `gen3dforc.f:690` (`plane_moment`); patched: nothing.
 
-**The same model in the preprocessors.** A plane plate with a fixed edge, pulled with a stress of 1, U1 at the end by hand 0.01. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
+**The same model in the preprocessors.** A plane plate with a fixed edge, pulled with a stress of 1, U1 at the end from theory 0.01. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
 
 | Model | Element | Without patches | With patches |
 |---|---|---|---|
