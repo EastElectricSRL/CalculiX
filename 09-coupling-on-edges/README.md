@@ -24,4 +24,14 @@
 
 **Check.** `coupling_plane.inp`, end displacement from theory: 0.01. ccx 2.22 and 2.24 give 0; patched 0.01.
 
+**The same model in the preprocessors.** A CPS8 strip 10 x 1, pulled with a force of 1 through a distributing coupling on its end. U1 of the end, theory 0.0100. Solver: 2.24 and master `ca981bc` without patches (same values), and master with the published patches 01 to 50 and 53.
+
+| Model | Element | Without patches | With patches |
+|---|---|---|---|
+| [AI-written deck](preprocessors/ai-written.inp) | CPS8 | 0 | 0.0100 |
+| [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | CPS8 | 0 | 0.0100 |
+| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | CPS8 | 0 | 0.0100 |
+
+All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [strip.geo](preprocessors/strip.geo); the other cards are AI-written. I did not try FreeCAD. Mecway 37 has this coupling only for 3D analyses.
+
 **Limits.** Beams have no usable face: ccx now stops with a message. It also stops for a moment about the straight edge of a membrane, which cannot carry it.

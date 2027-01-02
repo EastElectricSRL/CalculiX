@@ -23,4 +23,14 @@
 | `rigidf2f2.inp`, U1 at node 90 | 0.02 | 0 | 0.02 |
 | `beamheld.inp`, U2 at node 11 | 0.2079 | stops | 0.2077 |
 
+**The same model in the preprocessors.** A CPS4 plate 40 x 40; its right edge is a rigid body and is moved by 0.04. A separate contact pair, which stays open, is in the model. RF1 at the reference node, theory 40. Solver: 2.24 and master `ca981bc` without patches (same values), and master with the published patches 01 to 50 and 53.
+
+| Model | Element | Without patches | With patches |
+|---|---|---|---|
+| [AI-written deck](preprocessors/ai-written.inp) | CPS4 | 0 | 40.000 |
+| [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | CPS4 | 0 | 40.000 |
+| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | CPS4 | 0 | 40.000 |
+
+All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [edge.geo](preprocessors/edge.geo); the other cards are AI-written. I did not try FreeCAD and Mecway.
+
 **Limits.** Dynamic steps with face-to-face contact are not tested. Not solved: a dynamic step after a static one, and an NLGEOM step after a linear one. In the test suite seven decks change within the convergence tolerance; `truss2` stops with and without the patch, at another increment.

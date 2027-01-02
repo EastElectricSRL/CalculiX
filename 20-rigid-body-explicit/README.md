@@ -33,6 +33,16 @@ Explicit step after a static step, and a model which is not possible in an expli
 
 Tested together with patches 01 to 04 and 07 to 28 on Linux x86_64 with PaStiX 6.5 and one thread: 1398 small models with beams, shells and rigid bodies give identical `.dat` files with and without the check for finite values, and in the full test suite the check stops no deck. I did not compile the check together with 29, and not on aarch64.
 
+**The same model in the preprocessors.** The free rigid plate of `rigid_explicit.inp`: force 1 at the reference node, explicit, 0.1 s. U1 at the end, theory 0.0125. Solver: 2.24 and master `ca981bc` without patches (same values), and master with the published patches 01 to 50 and 53.
+
+| Model | Element | Without patches | With patches |
+|---|---|---|---|
+| [AI-written deck](preprocessors/ai-written.inp) | S4R | stops | 0.0125 |
+| [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | S4R | stops | 0.0125 |
+| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | S4R | stops | 0.0125 |
+
+All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [free.geo](preprocessors/free.geo); the other cards are AI-written. FreeCAD 1.1.4 writes no `*DYNAMIC` step, and Mecway 37 only an implicit one.
+
 **Limits.** The check does not notice a result that is wrong but finite. `*MPC, PLANE` and `STRAIGHT` in an explicit step are still not possible. A rigid body on a layer that is also tied with `*TIE` still stops with a message. The stop for trusses in a later step is not made after a restart: `trussexpl` is not in the restart file. For a nodal force on S6, S8 or S8R in explicit dynamics use [24-force-on-quadratic-shells-explicit](../24-force-on-quadratic-shells-explicit/README.md), too.
 
 **If you applied this patch before 28 December 2026:** add only `correction-explicit-not-finite.patch` (the same file for v2.24 and master). Some explicit steps gave NaN and ended with exit code 0.

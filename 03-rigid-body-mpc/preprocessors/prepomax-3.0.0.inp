@@ -1,0 +1,169 @@
+**
+** Heading +++++++++++++++++++++++++++++++++++++++++++++++++
+**
+*Heading
+Hash: NhZvB1Wv, Date: 01/02/2027, Unit system: UNIT_LESS
+Model space: PlaneStress
+**
+** Nodes +++++++++++++++++++++++++++++++++++++++++++++++++++
+**
+*Node
+1, 0.00000000E+000, -2.00000000E+001
+2, 0.00000000E+000, 2.00000000E+001
+3, 4.00000000E+001, -2.00000000E+001
+4, 4.00000000E+001, 2.00000000E+001
+5, 0.00000000E+000, 6.00000000E+001
+6, 0.00000000E+000, 7.00000000E+001
+7, 1.00000000E+001, 6.00000000E+001
+8, 1.00000000E+001, 7.00000000E+001
+9, 0.00000000E+000, 7.10000000E+001
+10, 0.00000000E+000, 8.10000000E+001
+11, 1.00000000E+001, 7.10000000E+001
+12, 1.00000000E+001, 8.10000000E+001
+13, 4.00000000E+001, 0.00000000E+000
+14, 4.00000000E+001, 0.00000000E+000
+**
+** Elements ++++++++++++++++++++++++++++++++++++++++++++++++
+**
+*Element, Type=CPS4, Elset=Shell_part-1
+1, 2, 1, 3, 4
+*Element, Type=CPS4, Elset=Shell_part-2
+2, 6, 5, 7, 8
+*Element, Type=CPS4, Elset=Shell_part-3
+3, 10, 9, 11, 12
+**
+** Node sets +++++++++++++++++++++++++++++++++++++++++++++++
+**
+*Nset, Nset=RBN
+3, 4
+*Nset, Nset=Internal-1_Internal_Selection-1_CP_Master
+6, 8
+*Nset, Nset=Internal-1_Internal_Selection-1_CP_Slave
+9, 11
+*Nset, Nset=LEFT
+1, 2
+*Nset, Nset=FARN
+5, 6, 7, 8, 9, 10, 11, 12
+**
+** Additional node sets ++++++++++++++++++++++++++++++++++++
+**
+*Nset, Nset=RP-1_Ref_121
+13
+*Nset, Nset=RP-1_Rot_131
+14
+**
+** Element sets ++++++++++++++++++++++++++++++++++++++++++++
+**
+*Elset, Elset=Internal-1_Internal_Selection-1_CP_Master_S6
+2
+*Elset, Elset=Internal-1_Internal_Selection-1_CP_Slave_S4
+3
+**
+** Surfaces ++++++++++++++++++++++++++++++++++++++++++++++++
+**
+*Surface, Name=Internal_Selection-1_CP_Master, Type=Element
+Internal-1_Internal_Selection-1_CP_Master_S6, S4
+*Surface, Name=Internal_Selection-1_CP_Slave, Type=Element
+Internal-1_Internal_Selection-1_CP_Slave_S4, S2
+**
+** Physical constants ++++++++++++++++++++++++++++++++++++++
+**
+**
+** Coordinate systems ++++++++++++++++++++++++++++++++++++++
+**
+**
+** Materials +++++++++++++++++++++++++++++++++++++++++++++++
+**
+*Material, Name=M
+*Elastic
+1000, 0
+**
+** Sections ++++++++++++++++++++++++++++++++++++++++++++++++
+**
+*Solid section, Elset=Shell_part-1, Material=M
+1
+*Solid section, Elset=Shell_part-2, Material=M
+1
+*Solid section, Elset=Shell_part-3, Material=M
+1
+**
+** Pre-tension sections ++++++++++++++++++++++++++++++++++++
+**
+**
+** Constraints +++++++++++++++++++++++++++++++++++++++++++++
+**
+*Rigid body, Nset=RBN, Ref node=13, Rot node=14
+**
+** Surface interactions ++++++++++++++++++++++++++++++++++++
+**
+*Surface interaction, Name=SI
+*Surface behavior, Pressure-overclosure=Linear
+100000, 0.001
+**
+** Contact pairs +++++++++++++++++++++++++++++++++++++++++++
+**
+*Contact pair, Interaction=SI, Type=Surface to surface
+Internal_Selection-1_CP_Slave, Internal_Selection-1_CP_Master
+**
+** Amplitudes ++++++++++++++++++++++++++++++++++++++++++++++
+**
+**
+** Initial conditions ++++++++++++++++++++++++++++++++++++++
+**
+**
+** Steps +++++++++++++++++++++++++++++++++++++++++++++++++++
+**
+**
+** Step-1 ++++++++++++++++++++++++++++++++++++++++++++++++++
+**
+*Step
+*Static, Solver=Pardiso
+**
+** Controls ++++++++++++++++++++++++++++++++++++++++++++++++
+**
+**
+** Output frequency ++++++++++++++++++++++++++++++++++++++++
+**
+**
+** Boundary conditions +++++++++++++++++++++++++++++++++++++
+**
+*Boundary, op=New
+** Name: FIX
+*Boundary
+LEFT, 1, 1, 0
+LEFT, 2, 2, 0
+** Name: FAR
+*Boundary
+FARN, 1, 1, 0
+FARN, 2, 2, 0
+** Name: RP
+*Boundary
+13, 1, 1, 0.04
+13, 2, 2, 0
+14, 3, 3, 0
+**
+** Loads +++++++++++++++++++++++++++++++++++++++++++++++++++
+**
+*Cload, op=New
+*Dload, op=New
+**
+** Defined fields ++++++++++++++++++++++++++++++++++++++++++
+**
+**
+** History outputs +++++++++++++++++++++++++++++++++++++++++
+**
+*Node print, Nset=RP-1_Ref_121, Global=Yes
+RF, U
+*Node print, Nset=RP-1_Rot_131, Global=Yes
+RF, U
+**
+** Field outputs +++++++++++++++++++++++++++++++++++++++++++
+**
+*Node file
+RF, U
+*El file
+S, E, NOE
+**
+** End step ++++++++++++++++++++++++++++++++++++++++++++++++
+**
+*End step
