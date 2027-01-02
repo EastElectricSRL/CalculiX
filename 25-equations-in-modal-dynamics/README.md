@@ -26,4 +26,14 @@
 
 `b_equation.inp` and `c_rigid.inp` are decks by sandervdbroek from issue 299 (`mdk_eq2` and `mdk_rigid`). He also published the values 18.99975 and 12.95971 from the runs that did not crash. `r_two.inp` is mine.
 
+**The same model in the preprocessors.** A cantilever of five C3D8I with a rigid end, turned by a constant moment of 1; a `*FREQUENCY` step and two `*MODAL DYNAMIC` steps. U3 of the end nodes after the second modal step. All of them must move like the reference node, -0.016232. Solver: 2.24 and master `ca981bc` without patches (same values), and master with the published patches 01 to 50 and 53.
+
+| Model | Element | Without patches | With patches |
+|---|---|---|---|
+| [AI-written deck](preprocessors/ai-written.inp) | C3D8I | -0.019741 and -0.012724 | -0.016232 |
+| [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | C3D8I | -0.019741 and -0.012724 | -0.016232 |
+| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | C3D8I | -0.019741 and -0.012724 | -0.016232 |
+
+All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [modal.geo](preprocessors/modal.geo); the other cards are AI-written. FreeCAD 1.1.4 writes no `*MODAL DYNAMIC` step. I did not try Mecway.
+
 **Limits.** Not tested: a rigid body or coupling whose rotation is free in an NLGEOM step before the modal step. The result may then be wrong without a message; fix these rotations with `*BOUNDARY` or check the result.

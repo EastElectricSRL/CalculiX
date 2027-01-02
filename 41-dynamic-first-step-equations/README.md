@@ -4,9 +4,9 @@
 
 **Needs.** No other patch. It applies before or after the others of this list.
 
-**Symptom.** The first step is an implicit `*DYNAMIC` step and the model has a `*KINEMATIC` coupling with rotations or a MEANROT `*MPC`. All free nodes stand still, there is no message and ccx ends with code 0. The same happens in a later `*DYNAMIC` step if the model has a `*TRANSFORM`; there my deck aborts, because PaStiX reads outside a field. ccx 2.22 on Windows stops with `error allocating memory`.
+**Symptom.** The first step is an implicit `*DYNAMIC` step and the model has a `*KINEMATIC` coupling with rotations or a MEANROT `*MPC`. All free nodes stand still, there is no message and ccx ends with code 0. The same happens in a later `*DYNAMIC` step if the model has a `*TRANSFORM`; there my deck aborts, because PaStiX reads outside a field. What happens depends on the build: other builds of 2.24 and master, and 2.22 on Windows, stop with `error allocating memory` in the same deck.
 
-**Cause.** For these equations `cascade.c` sets `icascade=1`, and `CalculiX.c` then leaves the structure of the matrix to `remastruct` in `nonlingeo.c`. A dynamic step first calculates the initial accelerations. This calls `nonlinmpc.f` with `newstep=0`, which resets `icascade` to 0 before `remastruct` is reached. The step has no equations.
+**Cause.** For these equations `cascade.c` sets `icascade=1`, and `CalculiX.c` then leaves the structure of the matrix to `remastruct` in `nonlingeo.c`. A dynamic step first calculates the initial accelerations. This calls `nonlinmpc.f` with `newstep=0`, which resets `icascade` to 0 before `remastruct` is reached. The step has no equations. `nzs[2]`, the number of terms of the matrix, has no value yet, so `mafillsmmain.c` asks for a random amount of memory: this is why one build gives zeros and another one stops.
 
 **Change.** `icascade=1` is kept through that one call, if the calculation is implicit.
 
@@ -29,6 +29,16 @@ The small rest is the finite rotation of the end, up to 7e-5 of the largest valu
 - MEANROT, slow motion, compared with `*STATIC`: difference 6e-6, displacements up to 0.17;
 - `*STATIC`, then `*DYNAMIC`, with `*TRANSFORM`: equal;
 - surface to surface contact below a coupling: the same column moved with and without coupling agrees to 1e-8, same output with and without the patch.
+
+**The same model in the preprocessors.** A bar 100 x 4 x 4 of four C3D8; its end has a `*KINEMATIC` coupling and is slowly pulled by 0.03 and turned by 0.002 in a first `*DYNAMIC` step. U1, U2, U3 at x = 50, y = z = 2, theory 0.015, -0.002, 0.002. Solver: 2.24 and master `ca981bc` without patches (same values), and master with the published patches 01 to 50 and 53.
+
+| Model | Element | Without patches | With patches |
+|---|---|---|---|
+| [AI-written deck](preprocessors/ai-written.inp) | C3D8 | stops: `error allocating memory` | 0.0150, -0.0020, 0.0020 |
+| [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | C3D8 | stops: `error allocating memory` | 0.0150, -0.0020, 0.0020 |
+| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | C3D8 | stops: `error allocating memory` | 0.0150, -0.0020, 0.0020 |
+
+All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [twist.geo](preprocessors/twist.geo); the other cards are AI-written. FreeCAD 1.1.4 writes no `*KINEMATIC` coupling. I did not try Mecway.
 
 **Limits.** Explicit dynamics is not repaired: the free nodes still stand still without a message. The author says so, too.
 

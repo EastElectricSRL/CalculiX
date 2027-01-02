@@ -62,6 +62,16 @@ Further tests, one thread:
       ccx $m | grep -E "Wave Speed for mat|SELECTED"
     done
 
+**The same model in the preprocessors.** One free C3D8 cube with an orthotropic material: E = 1.E5, Poisson's ratios 0, G12 = 9.E4, G13 = G23 = 2.E4, density 2.E-9. The fastest wave runs along (1,1,0): c = sqrt((E/2 + G12)/density) = 8366600. The value is the wave speed which ccx prints. Solver: 2.24 and master `ca981bc` without patches (same values), and master with the published patches 01 to 50 and 53.
+
+| Model | Element | Without patches | With patches |
+|---|---|---|---|
+| [AI-written deck](preprocessors/ai-written.inp) | C3D8 | 7071068 | 8366600 |
+| [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | C3D8 | 7071068 | 8366600 |
+| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | C3D8 | 7071068 | 8366600 |
+
+All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [cube.geo](preprocessors/cube.geo); the other cards are AI-written. FreeCAD 1.1.4 writes no explicit step. I did not try Mecway.
+
 **Limits.**
 
 - With the right increment a calculation can take longer than before, in my models up to 1.7 times (stiff direction not along the axes), and up to twice in the second deck.
