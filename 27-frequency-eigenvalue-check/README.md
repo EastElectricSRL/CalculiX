@@ -57,12 +57,12 @@ Tested on Linux x86_64 with PaStiX and one thread, together with patches 01 to 0
 
 | Model | Element | Without patches | With patches |
 |---|---|---|---|
-| [AI-written deck](preprocessors/ai-written.inp) | C3D20 | 1652.5, 1751.3 | 1652.5, 1652.5 |
-| [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | C3D20 | 1550.0, 1658.5 | 1550.0, 1550.0 |
-| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | C3D20 | 1535.6, 1638.9 | 1535.6, 1535.6 |
-| [Mecway 37](preprocessors/mecway-37.inp) | C3D20 | 1550.0, 1658.5 | 1550.0, 1550.0 |
+| [AI-written deck](preprocessors/ai-written.inp) | C3D20 | 1493.8, 1606.5 | 1493.8, 1493.8 |
+| [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | C3D20 | 1493.8, 1606.5 | 1493.8, 1493.8 |
+| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | C3D20 | 1493.8, 1606.5 | 1493.8, 1493.8 |
+| [Mecway 37](preprocessors/mecway-37.inp) | C3D20 | 1493.8, 1606.5 | 1493.8, 1493.8 |
 
-The gmsh deck has its mesh from [disc.geo](preprocessors/disc.geo); the other cards are AI-written. The meshes are regular, so the two frequencies are exactly equal. With a free mesh (C3D10 from gmsh and FreeCAD) they differ a little and both are found without the patch. The meshes are coarse; the values of the programs are not meant to be compared with each other. The Mecway deck uses the mesh from gmsh.
+PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [disc.geo](preprocessors/disc.geo); the other cards are AI-written. All decks have the same 96 elements, nodes and supports, so they give the same values. The mesh is regular, so the two frequencies are exactly equal. With a free mesh (C3D10 from gmsh and FreeCAD) they differ a little and both are found without the patch. The value itself depends on the mesh, because few elements are too stiff: 1653 Hz with the 24 elements of `disc_2_x.inp`, 1494 Hz here, 1440 Hz with 576 elements. The Mecway deck uses the mesh from gmsh.
 
 **Limits.**
 

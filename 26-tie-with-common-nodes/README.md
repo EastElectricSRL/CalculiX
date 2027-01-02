@@ -20,4 +20,15 @@
 
 **Check.** U3 at the top, theory 0.002: `tie_common.inp` (common nodes) and `tie_reversed.inp` (tie given in both directions). ccx 2.22 does not end and repeats the same warning; patched 0.002.
 
+**The same model in the preprocessors.** Two cubes with a `*TIE`; the cubes have one edge in common. U3 at the top, theory 0.002. Without patches: ccx 2.22, stopped after 20 s. With patches: master `ca981bc` with the published patches 01 to 50 and 53.
+
+| Model | Element | Without patches | With patches |
+|---|---|---|---|
+| [AI-written deck](preprocessors/ai-written.inp) | C3D8 | does not end | 0.002000 |
+| [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | C3D8 | does not end | 0.002000 |
+| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | C3D8 | does not end | 0.002000 |
+| [Mecway 37](preprocessors/mecway-37.inp) | C3D8I | does not end | 0.002000 |
+
+All decks have the same nodes, supports and loads. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [common.geo](preprocessors/common.geo); the other cards are AI-written. Mecway writes C3D8I instead of C3D8; with this uniform stress both give the same value. I did not try FreeCAD.
+
 **Limits.** Equations 0 = 0 written only with `*EQUATION` are not treated. The same faces under two surface names are not recognized as the same surface. On plane elements a node tied to itself is left out without a warning.

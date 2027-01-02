@@ -2,7 +2,7 @@
 ** Heading +++++++++++++++++++++++++++++++++++++++++++++++++
 **
 *Heading
-Hash: E3MpINlT, Date: 01/02/2027, Unit system: UNIT_LESS
+Hash: fc7pTrq0, Date: 01/02/2027, Unit system: UNIT_LESS
 Model space: PlaneStress
 **
 ** Nodes +++++++++++++++++++++++++++++++++++++++++++++++++++
@@ -20,12 +20,8 @@ Model space: PlaneStress
 10, 0.00000000E+000, 2.00000000E+000
 11, 6.66666667E-001, 1.00000000E+000
 12, 1.33333333E+000, 1.00000000E+000
-13, 2.00000000E+000, 1.50000000E+000
-14, 1.33333333E+000, 2.00000000E+000
-15, 6.66666667E-001, 2.00000000E+000
-16, 0.00000000E+000, 1.50000000E+000
-17, 6.66666667E-001, 1.50000000E+000
-18, 1.33333333E+000, 1.50000000E+000
+13, 1.33333333E+000, 2.00000000E+000
+14, 6.66666667E-001, 2.00000000E+000
 **
 ** Elements ++++++++++++++++++++++++++++++++++++++++++++++++
 **
@@ -33,12 +29,9 @@ Model space: PlaneStress
 1, 1, 5, 6, 4
 2, 5, 2, 3, 6
 *Element, Type=CPS4, Elset=Shell_part-2
-3, 7, 11, 17, 16
-4, 16, 17, 15, 10
-5, 11, 12, 18, 17
-6, 17, 18, 14, 15
-7, 12, 8, 13, 18
-8, 18, 13, 9, 14
+3, 7, 11, 14, 10
+4, 11, 12, 13, 14
+5, 12, 8, 9, 13
 **
 ** Node sets +++++++++++++++++++++++++++++++++++++++++++++++
 **
@@ -49,13 +42,13 @@ Model space: PlaneStress
 *Nset, Nset=Internal-1_Internal_Selection-1_TIE_Slave
 7, 8, 11, 12
 *Nset, Nset=TOPC
-9, 10, 14, 15
+9, 10, 13, 14
 *Nset, Nset=T0
 10
 *Nset, Nset=T1
-15
-*Nset, Nset=T2
 14
+*Nset, Nset=T2
+13
 *Nset, Nset=T3
 9
 **
@@ -64,7 +57,7 @@ Model space: PlaneStress
 *Elset, Elset=Internal-1_Internal_Selection-1_TIE_Master_S5
 1, 2
 *Elset, Elset=Internal-1_Internal_Selection-1_TIE_Slave_S3
-3, 5, 7
+3, 4, 5
 **
 ** Surfaces ++++++++++++++++++++++++++++++++++++++++++++++++
 **

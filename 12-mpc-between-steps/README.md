@@ -36,6 +36,16 @@ Dynamic step after a static step:
 | `static_explicit.inp` | 2.93793E-3 (official 2.24, and the bar without coupling) | 2.93793E-3 |
 | `static_dynamic.inp` | 4.0E-3 (theory) | 3.999985E-3 |
 
+**The same model in the preprocessors.** A rigid plate 10 x 10. Step 1 is linear, step 2 is NLGEOM and turns the plate by 1 rad. U1 and U3 of the free edge at the end, theory -4.5970 and 8.4147. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
+
+| Model | Element | Without patches | With patches |
+|---|---|---|---|
+| [AI-written deck](preprocessors/ai-written.inp) | S4 | stops in step 2 | -4.5970, 8.4147 |
+| [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | S4 | stops in step 2 | -4.5970, 8.4147 |
+| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | S4 | stops in step 2 | -4.5970, 8.4147 |
+
+All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [rigid.geo](preprocessors/rigid.geo); the other cards are AI-written. FreeCAD and Mecway write one step only.
+
 **Limits.** It contains the idea of [pull request 252](https://github.com/Dhondtguido/CalculiX/pull/252) by sandervdbroek and changes the same lines; use one of the two. **Do not use it without [14-rotations-in-several-steps](../14-rotations-in-several-steps/README.md):** a model with a released edge then gives huge displacements without a message.
 
 **If you applied this patch before 28 December 2026:** add only `correction-dynamic-steps.patch` (the same file for v2.24 and master). Please repeat calculations with a `*DYNAMIC` or coupled temperature step after another step and `*KINEMATIC` or MEANROT: the model could stand still without a message, or ccx crashed.

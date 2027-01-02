@@ -24,10 +24,12 @@
 | Model | Element | Without patches | With patches |
 |---|---|---|---|
 | [AI-written deck](shell_ring.inp) | S8R | 0.0066 | 0.4837 |
-| [FreeCAD 1.1.4](preprocessors/freecad-1.1.4.inp) | S6 | 0.0038 | 0.4836 |
-| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | S8 | 0.0027 | 0.4823 |
-| [Mecway 37](preprocessors/mecway-37.inp) | S8 | 0.0031 | 0.4818 |
+| [FreeCAD 1.1.4](preprocessors/freecad-1.1.4.inp) | S8 | 0.0020 | 0.4581 |
+| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | S8R | 0.0066 | 0.4837 |
+| [Mecway 37](preprocessors/mecway-37.inp) | S8 | 0.0020 | 0.4581 |
 | [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | S8R | 0.0066 | 0.4837 |
+
+All decks have the same 24 elements, nodes, supports and loads. The values differ only with the element type: FreeCAD and Mecway write S8, the others S8R. S8 uses more integration points and is too stiff in bending with so few elements; with 96 elements the same Mecway model gives 0.4818.
 
 The decks are as the programs write them; I built the models with scripts. Gmsh makes the mesh ([ring.geo](preprocessors/ring.geo)), the rest of that deck is AI-written. PrePoMax writes `Solver=Pardiso`: I removed it for this run, because my ccx has no PARDISO. Mecway writes metres. FreeCAD, PrePoMax and Mecway open the result files of a patched ccx.
 

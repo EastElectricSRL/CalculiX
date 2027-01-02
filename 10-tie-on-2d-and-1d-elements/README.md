@@ -32,9 +32,9 @@
 |---|---|---|---|
 | [AI-written deck](preprocessors/ai-written.inp) | CPS4 | -4.5E12 | 0.00201 |
 | [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | CPS4 | -2.8E12 | 0.00201 |
-| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | CPS4 | 2.6E12 | 0.00201 |
+| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | CPS4 | -6.2E12 | 0.00201 |
 | [Mecway 37](preprocessors/mecway-37.inp) | CPS4 | -1.5E13 | 0.00201 |
 
-The gmsh deck has its mesh from [tie.geo](preprocessors/tie.geo); the other cards are AI-written. The two meshes do not match at the tie (2 and 3 elements), so the result is not exactly 0.002. I did not try FreeCAD.
+All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [tie.geo](preprocessors/tie.geo); the other cards are AI-written. The two parts have 2 and 3 elements at the tie on purpose; they do not match, so the result is not exactly 0.002. Without the patch the system of equations is singular: the huge values are only rounding errors and differ from deck to deck. I did not try FreeCAD.
 
 **Limits.** A modal step now stops if a force acts for the first time after `*FREQUENCY` on a degree of freedom that the modes do not contain. The result of `test/thread` changes, because all slave nodes are tied now; the patch does not replace `thread.dat.ref`.

@@ -28,9 +28,11 @@ The two `if` are nested on purpose. Fortran may evaluate both sides of an `.and.
 |---|---|---|---|
 | [AI-written deck](preprocessors/ai-written.inp) | C3D8I | 0 | 20.000 |
 | [FreeCAD 1.1.4](preprocessors/freecad-1.1.4.inp) | C3D4 | 0 | 20.000 |
-| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | C3D8 | 0 | 20.000 |
+| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | C3D8I | 0 | 20.000 |
 | [Mecway 37](preprocessors/mecway-37.inp) | C3D8I | 20.000 | 20.000 |
 | [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | C3D8I | 0 | 20.000 |
+
+Four decks have the same nodes, elements, supports and loads. FreeCAD makes tetrahedra, so its mesh is another one (627 nodes instead of 222). The force is the same because by Coulomb's law it depends only on the pressure and the friction coefficient, not on the mesh.
 
 Mecway writes friction only together with a stick slope, so its deck does not need this patch.
 

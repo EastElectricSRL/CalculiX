@@ -29,6 +29,6 @@ For axisymmetric elements `phi=(k-2)*thicke/2` is minus half the sector angle fo
 | [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | S4 | 0, 0, 0 | 0.005, -0.01, 0.02 |
 | [Mecway 37](preprocessors/mecway-37.inp) | S4 | 0, 0, 0 | 0.005, -0.01, 0.02 |
 
-The gmsh deck has its mesh from [velocity.geo](preprocessors/velocity.geo); the other cards are AI-written. Mecway writes an implicit step, the others are explicit.
+All decks have the same nodes, elements, supports and loads. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [velocity.geo](preprocessors/velocity.geo); the other cards are AI-written. Mecway writes an implicit step, the others are explicit.
 
 **Limits.** With CPS4, CPE4, CAX4, CPS8R, CPE8R or CAX8R in an implicit step, [22-mass-plane-axisymmetric](../22-mass-plane-axisymmetric/README.md) is needed too.

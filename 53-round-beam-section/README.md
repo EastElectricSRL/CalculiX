@@ -45,7 +45,7 @@ The two decks are also in the patch, as `beamcirchold` and `beamcircrot` of the 
 | [FreeCAD 1.1.4](preprocessors/freecad-1.1.4.inp) | B32R | 0.754 | 1.000 |
 | [Mecway 37](preprocessors/mecway-37.inp) | B32R | 1.000 | 1.000 |
 
-The gmsh deck has its mesh from [round.geo](preprocessors/round.geo); the other cards are AI-written. Mecway writes the round bar as `SECTION=PIPE` with a wall as thick as the radius, so its deck does not need this patch. PrePoMax has no beam sections.
+All decks have the same nodes, elements, supports and loads. The gmsh deck has its mesh from [round.geo](preprocessors/round.geo); the other cards are AI-written. Mecway writes the round bar as `SECTION=PIPE` with a wall as thick as the radius, so its deck does not need this patch. PrePoMax has no beam sections.
 
 **Limits.**
 

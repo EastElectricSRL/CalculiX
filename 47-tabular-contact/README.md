@@ -49,6 +49,16 @@ Friction from theory: stick slope 2000 N/mm³, friction coefficient 0.1. In incr
 
 The 3 % which remain in `cut_face.inp` are not from the sizes: the program cuts with straight lines between the nodes and integrates in its own points of the cut face. A separate small script which does the same gives 122.34 N too.
 
+**The same model in the preprocessors.** The two cubes of `tabular_pressure.inp`, contact force in N, theory 60. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
+
+| Model | Element | Without patches | With patches |
+|---|---|---|---|
+| [AI-written deck](preprocessors/ai-written.inp) | C3D8 | 0 | 60.000 |
+| [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | C3D8 | 0 | 60.000 |
+| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | C3D8 | 0 | 60.000 |
+
+All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [tabular.geo](preprocessors/tabular.geo); the other cards are AI-written. FreeCAD 1.1.4 has no tabular contact law. I did not try Mecway.
+
 **Limits.**
 
 - Results in the first step change: this is the repair. In the test suite `changefric` and `fricloop` change by about 5 % of the largest displacement before the end of step 1, and not at the end of the steps.

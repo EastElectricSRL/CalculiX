@@ -30,10 +30,10 @@ AddressSanitizer on 2.24: read outside a field in `usermpc.f:321` (`axi_rotation
 |---|---|---|---|
 | [AI-written deck](preprocessors/ai-written.inp) | CPS4 | crash | 0.0100 |
 | [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | CPS4 | crash | 0.0100 |
-| [FreeCAD 1.1.4](preprocessors/freecad-1.1.4.inp) | CPS6 | crash | 0.0100 |
+| [FreeCAD 1.1.4](preprocessors/freecad-1.1.4.inp) | CPS4 | crash | 0.0100 |
 | [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | CPS4 | 0.0100 | 0.0100 |
 
-The gmsh deck has its mesh from [plane.geo](preprocessors/plane.geo); the other cards are AI-written. FreeCAD writes the directions 1 to 6 for a fixed edge of a plane model (elements CPS6), so its users need this patch. PrePoMax writes 1 and 2 only.
+PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [plane.geo](preprocessors/plane.geo); the other cards are AI-written. FreeCAD writes the directions 1 to 6 for a fixed edge of a plane model, so its users need this patch. PrePoMax writes 1 and 2 only; that is why its deck runs without the patch. Otherwise all decks have the same nodes, elements and loads.
 
 **Limits.**
 

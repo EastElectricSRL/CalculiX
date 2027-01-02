@@ -34,9 +34,9 @@ Further decks: NLGEOM in the first step, a coupled or uncoupled temperature-disp
 |---|---|---|---|
 | [AI-written deck](preprocessors/ai-written.inp) | C3D20 | 7.174 | 10.785 |
 | [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | C3D20 | 7.174 | 10.785 |
-| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | C3D20 | 7.170 | 10.779 |
+| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | C3D20 | 7.174 | 10.785 |
 
-The gmsh deck has its mesh from [column.geo](preprocessors/column.geo); the other cards are AI-written. FreeCAD writes one step only.
+All decks have the same nodes, elements, supports and loads, so they give the same values. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [column.geo](preprocessors/column.geo); the other cards are AI-written. FreeCAD writes one step only.
 
 **Limits.**
 

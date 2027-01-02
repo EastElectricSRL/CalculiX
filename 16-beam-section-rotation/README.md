@@ -34,6 +34,6 @@
 | [Mecway 37](preprocessors/mecway-37.inp) | B32R | 0.2165, -0.1250 | 0, -0.5000 |
 | [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | B32R | 0.2165, -0.1250 | 0, -0.5000 |
 
-The decks are as the programs write them; I built the models with scripts. Gmsh makes the mesh ([beam.geo](preprocessors/beam.geo)), the rest of that deck is AI-written. Mecway writes metres. The scripting interface of PrePoMax 3.0.0 has no beam section.
+All decks have the same nodes, elements, supports and loads. The decks are as the programs write them; I built the models with scripts. Gmsh makes the mesh ([beam.geo](preprocessors/beam.geo)), the rest of that deck is AI-written. Mecway writes metres. The scripting interface of PrePoMax 3.0.0 has no beam section.
 
 **Limits.** **Results change:** in NLGEOM a prescribed rotation is now a rotation vector, as for `*RIGID BODY`. With a round or elliptic section only 71 to 76 % of a prescribed rotation arrives, as before ([topic 1286](https://calculix.discourse.group/t/1286)); [53-round-beam-section](../53-round-beam-section/README.md) solves this. Without [23-restart-moments-axisymmetric](../23-restart-moments-axisymmetric/README.md) a restart file written after a new moment in an NLGEOM step can crash ccx when it is read.

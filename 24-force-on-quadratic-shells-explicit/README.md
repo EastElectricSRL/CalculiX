@@ -28,6 +28,6 @@ I found no issue for it.
 | [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | S8R | 0.0030 | 0.0125 |
 | [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | S8R | 0.0030 | 0.0125 |
 
-The gmsh deck has its mesh from [s8r.geo](preprocessors/s8r.geo); the other cards are AI-written. Mecway writes implicit steps only.
+All decks have the same nodes, elements, supports and loads. PrePoMax writes `Solver=Pardiso`; I removed it for the run, because my ccx has no PARDISO. The gmsh deck has its mesh from [s8r.geo](preprocessors/s8r.geo); the other cards are AI-written. Mecway writes implicit steps only.
 
 **Limits.** The equation stays as it is if the loaded node also has a boundary condition or is used in another equation, or if the element is tied there.
