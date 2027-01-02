@@ -30,4 +30,14 @@
 | 2.22 | -0.0223 | 2.6E8 |
 | patched | -0.0167 | -0.0263 |
 
+**The same model in the preprocessors.** A shell strip inclined by 30 degrees. Step 1: a moment about y. Step 2: a moment about z is added. U3 at the end in mm, by hand -0.0214 and -0.0337. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
+
+| Model | Element | Without patches | With patches |
+|---|---|---|---|
+| [AI-written deck](preprocessors/ai-written.inp) | S8 | -0.0286, 3.5E6 | -0.0214, -0.0338 |
+| [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | S8 | -0.0286, 3.5E6 | -0.0214, -0.0338 |
+| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | S8 | -0.0286, -0.0286 | -0.0214, -0.0338 |
+
+The gmsh deck has its mesh from [steps.geo](preprocessors/steps.geo); the other cards are AI-written. Without the patch the new moment of the PrePoMax deck is lost without a message. FreeCAD writes one step only.
+
 **Limits.** Results change for moments on inclined shells. **Restart files written without the patch are refused** if a rotation is held or a moment acts on a beam or shell node, and in most cases if the model has truss elements (they have a hidden equation of the same kind); run the first job again. A released rotation of B32 and B32R leaves a difference of about 1 %.

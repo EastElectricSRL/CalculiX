@@ -38,6 +38,16 @@ With `*DYNAMIC, DIRECT` and increments of 1E-7 s both give 279.1 N in 2.24 and m
 | master | **4.6709E-3** | **1.8672E-2** |
 | master, patched | 5.0020E-3 | 1.9996E-2 |
 
+**The same model in the preprocessors.** The cube of `impact_gap.inp` with one element for the cube and one for the plate. Time reached and peak force, by hand 279.3 N. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
+
+| Model | Element | Without patches | With patches |
+|---|---|---|---|
+| [AI-written deck](preprocessors/ai-written.inp) | C3D8 | 1.0E-7 s, - | 1.2E-4 s, 279.1 |
+| [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | C3D8 | 1.0E-7 s, - | 1.2E-4 s, 279.1 |
+| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | C3D8 | 1.0E-7 s, - | 1.2E-4 s, 279.1 |
+
+The gmsh deck has its mesh from [impact.geo](preprocessors/impact.geo); the other cards are AI-written. In PrePoMax I set the smallest increment to 1E-12 and the tension at infinity to 1E-6. Mecway writes `DIRECT`, so its decks do not need this patch.
+
 **Limits.**
 
 - The time increments change in such models, so the results change a little too.

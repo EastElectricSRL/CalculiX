@@ -1,0 +1,131 @@
+** written by FreeCAD inp file writer for CalculiX,Abaqus meshes
+** highest dimension mesh elements only.
+
+** Nodes
+*Node, NSET=Nall
+1, 0, 0, 0
+2, 100, 0, 0
+3, 20, 0, 0
+4, 40, 0, 0
+5, 60, 0, 0
+6, 80, 0, 0
+7, 10, 0, 0
+8, 30, 0, 0
+9, 50, 0, 0
+10, 70, 0, 0
+11, 90, 0, 0
+
+
+** Edge elements
+*Element, TYPE=B32R, ELSET=Eedges
+1, 1, 7, 3
+2, 3, 8, 4
+3, 4, 9, 5
+4, 5, 10, 6
+5, 6, 11, 2
+
+** Define element set Eall
+*ELSET, ELSET=Eall
+Eedges
+
+
+
+***********************************************************
+** Element sets for materials and FEM element type (solid, shell, beam, fluid)
+*ELSET,ELSET=M0B0RstdD0
+1,
+2,
+3,
+4,
+5,
+
+***********************************************************
+** constraints displacement node sets
+** End
+*NSET,NSET=End
+1,
+
+** Physical constants for SI(mm) unit system with Kelvins
+*PHYSICAL CONSTANTS, ABSOLUTE ZERO=0, STEFAN BOLTZMANN=5.670374419e-11
+
+***********************************************************
+** Materials
+** see information about units at file end
+** FreeCAD material name: M
+** Mat
+*MATERIAL, NAME=Mat
+*ELASTIC
+210000,0
+*EXPANSION, ZERO=0
+0
+
+***********************************************************
+** Sections
+*BEAM SECTION, ELSET=M0B0RstdD0, MATERIAL=Mat, SECTION=CIRC
+10
+0, 1, -0
+
+***********************************************************
+** At least one step is needed to run an CalculiX analysis of FreeCAD
+*STEP, INC=2000
+*STATIC
+1.0,1.0,1e-05,1.0
+
+***********************************************************
+** Displacement constraint applied
+** End
+*BOUNDARY
+End,1,1,0.0
+End,2,2,0.0
+End,3,3,0.0
+End,4,4,0.0
+End,5,5,0.0
+End,6,6,0.01
+
+
+***********************************************************
+** Outputs --> frd file
+*NODE FILE, OUTPUT=3d
+U
+*EL FILE
+S, E
+** outputs --> dat file
+** reaction forces for Constraint displacement constraining translation
+*NODE PRINT, NSET=End, TOTALS=ONLY
+RF
+
+*OUTPUT, FREQUENCY=1
+***********************************************************
+*END STEP
+
+***********************************************************
+** CalculiX Input file
+**   written by    --> FreeCAD 1.1.4
+**   written on    --> Sat Jan  2 13:21:26 2027
+**   file name     --> 
+**   analysis name --> Analysis
+**
+**
+***********************************************************
+**  About units:
+**  See ccx manual, ccx does not know about any unit.
+**  Golden rule: The user must make sure that the numbers they provide have consistent units.
+**  The user is the FreeCAD calculix writer module ;-)
+**
+**  The unit system which is used at Guido Dhondt's company: mm, N, s, K
+**  Since Length and Mass are connected by Force, if Length is mm the Mass is in t to get N
+**  The following units are used to write to inp file:
+**
+**  Length: mm (this includes the mesh geometry)
+**  Mass: t
+**  TimeSpan: s
+**  Temperature: K
+**
+**  This leads to:
+**  Force: N
+**  Pressure: N/mm^2 == MPa (Young's Modulus has unit Pressure)
+**  Density: t/mm^3
+**  Gravity: mm/s^2
+**  Thermal conductivity: t*mm/K/s^3 == as W/m/K == kW/mm/K
+**  Specific Heat: mm^2/s^2/K = J/kg/K == kJ/t/K
+**

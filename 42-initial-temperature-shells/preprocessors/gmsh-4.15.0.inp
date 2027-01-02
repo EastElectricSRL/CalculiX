@@ -1,0 +1,62 @@
+** mesh by gmsh 4.15.0 (temperature.geo); the other cards are AI-written
+*NODE, NSET=NALL
+1, 0, 0, 0
+2, 10, 0, 0
+3, 10, 2, 0
+4, 0, 2, 0
+5, 2, 0, 0
+6, 4, 0, 0
+7, 6, 0, 0
+8, 8, 0, 0
+9, 1, 0, 0
+10, 3, 0, 0
+11, 5, 0, 0
+12, 7, 0, 0
+13, 9, 0, 0
+14, 10, 1, 0
+15, 8, 2, 0
+16, 6, 2, 0
+17, 4, 2, 0
+18, 2, 2, 0
+19, 9, 2, 0
+20, 7, 2, 0
+21, 5, 2, 0
+22, 3, 2, 0
+23, 1, 2, 0
+24, 0, 1, 0
+25, 2, 1, 0
+26, 4, 1, 0
+27, 6, 1, 0
+28, 8, 1, 0
+*ELEMENT, TYPE=S8, ELSET=E1
+17, 1, 5, 18, 4, 9, 25, 23, 24
+18, 5, 6, 17, 18, 10, 26, 22, 25
+19, 6, 7, 16, 17, 11, 27, 21, 26
+20, 7, 8, 15, 16, 12, 28, 20, 27
+21, 8, 2, 3, 15, 13, 14, 19, 28
+*NSET, NSET=FIX
+1, 4, 24,
+*NSET, NSET=END
+2, 3, 14,
+*MATERIAL, NAME=M
+*ELASTIC
+1000., 0.
+*EXPANSION, ZERO=20.
+0.001
+*SHELL SECTION, ELSET=E1, MATERIAL=M
+0.1
+*INITIAL CONDITIONS, TYPE=TEMPERATURE
+NALL, 50.
+*BOUNDARY
+FIX, 1, 3
+END, 1, 1
+*STEP
+*STATIC
+*NODE FILE
+U, RF
+*END STEP
+*STEP
+*STATIC
+*NODE FILE
+U, RF
+*END STEP

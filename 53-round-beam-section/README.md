@@ -36,6 +36,17 @@ The coefficients on the right add up to 2, so a translation passes. The equation
 
 The two decks are also in the patch, as `beamcirchold` and `beamcircrot` of the test suite.
 
+**The same model in the preprocessors.** A round bar, diameter 10, length 100, turned by 0.01 at one end. Displacement of the other end in mm, by hand 1. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
+
+| Model | Element | Without patches | With patches |
+|---|---|---|---|
+| [AI-written deck](preprocessors/ai-written.inp) | B32R | 0.754 | 1.000 |
+| [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | B32R | 0.754 | 1.000 |
+| [FreeCAD 1.1.4](preprocessors/freecad-1.1.4.inp) | B32R | 0.754 | 1.000 |
+| [Mecway 37](preprocessors/mecway-37.inp) | B32R | 1.000 | 1.000 |
+
+The gmsh deck has its mesh from [round.geo](preprocessors/round.geo); the other cards are AI-written. Mecway writes the round bar as `SECTION=PIPE` with a wall as thick as the radius, so its deck does not need this patch. PrePoMax has no beam sections.
+
 **Limits.**
 
 - **Results change:** `beammix` and `section4` of the test suite; their new references are in the patch. In `section4` the stress of the round bar is now uniform, 1.7593e5, as by hand.

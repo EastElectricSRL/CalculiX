@@ -28,6 +28,16 @@
 
 Further decks: NLGEOM in the first step, a coupled or uncoupled temperature-displacement step before, a beam (B32R), and a column on an elastic block which the heating puts under stress. The free ones give the factor of the cold model again, apart from the expansion. The column on the block gives the factor of unpatched 2.22 with the heating replaced by an equal initial stress, and half of it for twice the load. All within 1e-5. Two heated shell decks ran but were not judged: their matrix is singular. Without `PERTURBATION`, or if the temperature did not change, the factors are the same as before.
 
+**The same model in the preprocessors.** A column 1 x 1 x 20, heated by 1 without stress, then `*BUCKLE` with the pressure 10. Buckling factor, Euler 10.80. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
+
+| Model | Element | Without patches | With patches |
+|---|---|---|---|
+| [AI-written deck](preprocessors/ai-written.inp) | C3D20 | 7.174 | 10.785 |
+| [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | C3D20 | 7.174 | 10.785 |
+| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | C3D20 | 7.170 | 10.779 |
+
+The gmsh deck has its mesh from [column.geo](preprocessors/column.geo); the other cards are AI-written. FreeCAD writes one step only.
+
 **Limits.**
 
 - A small error remains. For a part that expands freely the factor is too high by about alpha dT, for example 0.1 % for steel at 100 degrees, for a pressure and for a force. With thermal stress I have no exact value to compare. It comes from the stiffness matrix of all `PERTURBATION` steps, `*FREQUENCY` has it as well. In the table: 10.7936 in the last row against 10.7806 for the same mesh not heated.

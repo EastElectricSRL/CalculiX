@@ -57,6 +57,17 @@ For the correction (by hand: see the decks):
 
 I tested the correction on Linux x86_64 with PaStiX and one thread, together with patches 01 to 04 and 07 to 28. On 1230 small models with a dense solution of the same matrices, 897 lists were right without patch 27, 1123 with it and the first change, 1168 with the second one. No list which was right without patch 27 is wrong with the correction in this set. Not tested: SPOOLES, aarch64, and together with 29 and 30.
 
+**The same model in the preprocessors.** A disc 100 x 3 mm, fixed at its hole of 20 mm, two frequencies requested, in Hz. The lowest one is double. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
+
+| Model | Element | Without patches | With patches |
+|---|---|---|---|
+| [AI-written deck](preprocessors/ai-written.inp) | C3D20 | 1652.5, 1751.3 | 1652.5, 1652.5 |
+| [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | C3D20 | 1550.0, 1658.5 | 1550.0, 1550.0 |
+| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | C3D20 | 1535.6, 1638.9 | 1535.6, 1535.6 |
+| [Mecway 37](preprocessors/mecway-37.inp) | C3D20 | 1550.0, 1658.5 | 1550.0, 1550.0 |
+
+The gmsh deck has its mesh from [disc.geo](preprocessors/disc.geo); the other cards are AI-written. The meshes are regular, so the two frequencies are exactly equal. With a free mesh (C3D10 from gmsh and FreeCAD) they differ a little and both are found without the patch. The meshes are coarse; the values of the programs are not meant to be compared with each other. The Mecway deck uses the mesh from gmsh.
+
 **Limits.**
 
 - **Still open:** if a part of the model is much lighter or much softer than the rest (density ratio of about 1E-10 or smaller, ratio of the moduli of about 1E-12 or smaller), and at least as many eigenvalues are requested as the rest of the model has, right values can be lost although the official program gives them. Mostly there is a warning; in a few cases there is only the `*ERROR` of ARPACK or an `*INFO` message. In a few of these cases ccx crashes where the official program does not: `dseupd` writes behind the end of `d` after `info=-9999`. This error is in the official program, too; the patch meets it more often. fgr named the allocation of `d` in `arpack.c` as the cause and gave a quick fix ([topic 4201](https://calculix.discourse.group/t/4201/13)); davidosterberg described memory corruption after `info=-9999` and proposed a change ([issue 382](https://github.com/Dhondtguido/CalculiX/issues/382), [pull request 383](https://github.com/Dhondtguido/CalculiX/pull/383)). For such models request fewer eigenvalues than the rest of the model has.

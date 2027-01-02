@@ -1,0 +1,27 @@
+** mesh by gmsh 4.15.0 (s8r.geo); the other cards are AI-written
+*NODE, NSET=NALL
+1, 0, 0, 0
+2, 1, 0, 0
+3, 1, 1, 0
+4, 0, 1, 0
+5, 0.5, 0, 0
+6, 1, 0.5, 0
+7, 0.5, 1, 0
+8, 0, 0.5, 0
+*ELEMENT, TYPE=S8R, ELSET=E1
+9, 1, 2, 3, 4, 5, 6, 7, 8
+*MATERIAL, NAME=M
+*ELASTIC
+1000., 0.
+*DENSITY
+1.
+*SHELL SECTION, ELSET=E1, MATERIAL=M
+0.1
+*STEP, INC=1000000
+*DYNAMIC, EXPLICIT
+1.E-4, 0.05
+*CLOAD
+NALL, 1, 0.125
+*NODE FILE, FREQUENCY=1000000
+U
+*END STEP

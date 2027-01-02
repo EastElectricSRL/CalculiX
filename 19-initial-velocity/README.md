@@ -20,4 +20,15 @@ For axisymmetric elements `phi=(k-2)*thicke/2` is minus half the sector angle fo
 
 **Check.** `velocity_shell.inp`, free flight, by hand (0.005, -0.01, 0.02). ccx 2.22 and 2.24 give 0; patched: exact.
 
+**The same model in the preprocessors.** A free shell with the initial velocity (0.5, -1, 2), displacement after 0.01 s, by hand (0.005, -0.01, 0.02). Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
+
+| Model | Element | Without patches | With patches |
+|---|---|---|---|
+| [AI-written deck](preprocessors/ai-written.inp) | S4 | 0, 0, 0 | 0.005, -0.01, 0.02 |
+| [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | S4 | 0, 0, 0 | 0.005, -0.01, 0.02 |
+| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | S4 | 0, 0, 0 | 0.005, -0.01, 0.02 |
+| [Mecway 37](preprocessors/mecway-37.inp) | S4 | 0, 0, 0 | 0.005, -0.01, 0.02 |
+
+The gmsh deck has its mesh from [velocity.geo](preprocessors/velocity.geo); the other cards are AI-written. Mecway writes an implicit step, the others are explicit.
+
 **Limits.** With CPS4, CPE4, CAX4, CPS8R, CPE8R or CAX8R in an implicit step, [22-mass-plane-axisymmetric](../22-mass-plane-axisymmetric/README.md) is needed too.

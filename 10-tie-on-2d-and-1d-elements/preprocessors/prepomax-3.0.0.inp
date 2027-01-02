@@ -1,0 +1,171 @@
+**
+** Heading +++++++++++++++++++++++++++++++++++++++++++++++++
+**
+*Heading
+Hash: E3MpINlT, Date: 01/02/2027, Unit system: UNIT_LESS
+Model space: PlaneStress
+**
+** Nodes +++++++++++++++++++++++++++++++++++++++++++++++++++
+**
+*Node
+1, 0.00000000E+000, 0.00000000E+000
+2, 2.00000000E+000, 0.00000000E+000
+3, 2.00000000E+000, 1.00000000E+000
+4, 0.00000000E+000, 1.00000000E+000
+5, 1.00000000E+000, 0.00000000E+000
+6, 1.00000000E+000, 1.00000000E+000
+7, 0.00000000E+000, 1.00000000E+000
+8, 2.00000000E+000, 1.00000000E+000
+9, 2.00000000E+000, 2.00000000E+000
+10, 0.00000000E+000, 2.00000000E+000
+11, 6.66666667E-001, 1.00000000E+000
+12, 1.33333333E+000, 1.00000000E+000
+13, 2.00000000E+000, 1.50000000E+000
+14, 1.33333333E+000, 2.00000000E+000
+15, 6.66666667E-001, 2.00000000E+000
+16, 0.00000000E+000, 1.50000000E+000
+17, 6.66666667E-001, 1.50000000E+000
+18, 1.33333333E+000, 1.50000000E+000
+**
+** Elements ++++++++++++++++++++++++++++++++++++++++++++++++
+**
+*Element, Type=CPS4, Elset=Shell_part-1
+1, 1, 5, 6, 4
+2, 5, 2, 3, 6
+*Element, Type=CPS4, Elset=Shell_part-2
+3, 7, 11, 17, 16
+4, 16, 17, 15, 10
+5, 11, 12, 18, 17
+6, 17, 18, 14, 15
+7, 12, 8, 13, 18
+8, 18, 13, 9, 14
+**
+** Node sets +++++++++++++++++++++++++++++++++++++++++++++++
+**
+*Nset, Nset=FIX
+1, 2, 5
+*Nset, Nset=Internal-1_Internal_Selection-1_TIE_Master
+3, 4, 6
+*Nset, Nset=Internal-1_Internal_Selection-1_TIE_Slave
+7, 8, 11, 12
+*Nset, Nset=TOPC
+9, 10, 14, 15
+*Nset, Nset=T0
+10
+*Nset, Nset=T1
+15
+*Nset, Nset=T2
+14
+*Nset, Nset=T3
+9
+**
+** Element sets ++++++++++++++++++++++++++++++++++++++++++++
+**
+*Elset, Elset=Internal-1_Internal_Selection-1_TIE_Master_S5
+1, 2
+*Elset, Elset=Internal-1_Internal_Selection-1_TIE_Slave_S3
+3, 5, 7
+**
+** Surfaces ++++++++++++++++++++++++++++++++++++++++++++++++
+**
+*Surface, Name=Internal_Selection-1_TIE_Master, Type=Element
+Internal-1_Internal_Selection-1_TIE_Master_S5, S3
+*Surface, Name=Internal_Selection-1_TIE_Slave, Type=Element
+Internal-1_Internal_Selection-1_TIE_Slave_S3, S1
+**
+** Physical constants ++++++++++++++++++++++++++++++++++++++
+**
+**
+** Coordinate systems ++++++++++++++++++++++++++++++++++++++
+**
+**
+** Materials +++++++++++++++++++++++++++++++++++++++++++++++
+**
+*Material, Name=M
+*Density
+1
+*Elastic
+1000, 0
+**
+** Sections ++++++++++++++++++++++++++++++++++++++++++++++++
+**
+*Solid section, Elset=Shell_part-1, Material=M
+1
+*Solid section, Elset=Shell_part-2, Material=M
+1
+**
+** Pre-tension sections ++++++++++++++++++++++++++++++++++++
+**
+**
+** Constraints +++++++++++++++++++++++++++++++++++++++++++++
+**
+*Tie, Name=TIE, Position tolerance=0.01, Adjust=No
+Internal_Selection-1_TIE_Slave, Internal_Selection-1_TIE_Master
+**
+** Surface interactions ++++++++++++++++++++++++++++++++++++
+**
+**
+** Contact pairs +++++++++++++++++++++++++++++++++++++++++++
+**
+**
+** Amplitudes ++++++++++++++++++++++++++++++++++++++++++++++
+**
+**
+** Initial conditions ++++++++++++++++++++++++++++++++++++++
+**
+**
+** Steps +++++++++++++++++++++++++++++++++++++++++++++++++++
+**
+**
+** Step-1 ++++++++++++++++++++++++++++++++++++++++++++++++++
+**
+*Step
+*Static, Solver=Pardiso
+**
+** Controls ++++++++++++++++++++++++++++++++++++++++++++++++
+**
+**
+** Output frequency ++++++++++++++++++++++++++++++++++++++++
+**
+**
+** Boundary conditions +++++++++++++++++++++++++++++++++++++
+**
+*Boundary, op=New
+** Name: FIX
+*Boundary
+FIX, 1, 1, 0
+FIX, 2, 2, 0
+**
+** Loads +++++++++++++++++++++++++++++++++++++++++++++++++++
+**
+*Cload, op=New
+*Dload, op=New
+** Name: F0
+*Cload
+T0, 2, 3.33333333E-001
+** Name: F1
+*Cload
+T1, 2, 6.66666667E-001
+** Name: F2
+*Cload
+T2, 2, 6.66666667E-001
+** Name: F3
+*Cload
+T3, 2, 3.33333333E-001
+**
+** Defined fields ++++++++++++++++++++++++++++++++++++++++++
+**
+**
+** History outputs +++++++++++++++++++++++++++++++++++++++++
+**
+**
+** Field outputs +++++++++++++++++++++++++++++++++++++++++++
+**
+*Node file
+RF, U
+*El file
+S, E, NOE
+**
+** End step ++++++++++++++++++++++++++++++++++++++++++++++++
+**
+*End step

@@ -20,4 +20,14 @@ I found no issue for it.
 
 **Check.** `free_s8r_explicit.inp`, a free plate, mean U1 by hand 0.0125. ccx 2.22 gives 0.0030; patched 0.0125.
 
+**The same model in the preprocessors.** A free shell with a constant force on its nodes in `*DYNAMIC, EXPLICIT`, mean U1 by hand 0.0125. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
+
+| Model | Element | Without patches | With patches |
+|---|---|---|---|
+| [AI-written deck](preprocessors/ai-written.inp) | S8R | 0.0030 | 0.0125 |
+| [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | S8R | 0.0030 | 0.0125 |
+| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | S8R | 0.0030 | 0.0125 |
+
+The gmsh deck has its mesh from [s8r.geo](preprocessors/s8r.geo); the other cards are AI-written. Mecway writes implicit steps only.
+
 **Limits.** The equation stays as it is if the loaded node also has a boundary condition or is used in another equation, or if the element is tied there.

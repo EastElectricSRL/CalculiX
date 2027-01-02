@@ -1,0 +1,39 @@
+** mesh by gmsh 4.15.0 (plate.geo); the other cards are AI-written
+*NODE, NSET=NALL
+1, 0, 0, 0
+2, 2, 0, 0
+3, 2, 2, 0
+4, 0, 2, 0
+5, 1, 0, 0
+6, 2, 1, 0
+7, 1, 2, 0
+8, 0, 1, 0
+9, 1, 1, 0
+*ELEMENT, TYPE=CPS4, ELSET=E
+1, 1, 5, 9, 8
+2, 8, 9, 7, 4
+3, 5, 2, 6, 9
+4, 9, 6, 3, 7
+*MATERIAL, NAME=M
+*ELASTIC
+1000., 0.
+*DENSITY
+1.
+*SOLID SECTION, ELSET=E, MATERIAL=M
+0.1
+*STEP, NLGEOM, INC=1000
+*DYNAMIC, DIRECT
+1.E-3, 0.1
+*CLOAD
+1, 1, 0.0625
+2, 1, 0.0625
+3, 1, 0.0625
+4, 1, 0.0625
+5, 1, 0.125
+6, 1, 0.125
+7, 1, 0.125
+8, 1, 0.125
+9, 1, 0.25
+*NODE FILE, FREQUENCY=100
+U
+*END STEP

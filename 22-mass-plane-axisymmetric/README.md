@@ -14,4 +14,15 @@
 
 **Check.** `mass_plane.inp`, free body, by hand U1 = 0.0125. ccx 2.22 and 2.24 give 0.025; patched 0.0125.
 
+**The same model in the preprocessors.** A free plate with a constant force in an implicit `*DYNAMIC` step, U1 by hand 0.0125. Solver: master `ca981bc`, without patches and with the published patches 01 to 50 and 53.
+
+| Model | Element | Without patches | With patches |
+|---|---|---|---|
+| [AI-written deck](preprocessors/ai-written.inp) | CPS4 | 0.0250 | 0.0125 |
+| [gmsh 4.15.0](preprocessors/gmsh-4.15.0.inp) | CPS4 | 0.0250 | 0.0125 |
+| [PrePoMax 3.0.0](preprocessors/prepomax-3.0.0.inp) | CPS4 | 0.0250 | 0.0125 |
+| [Mecway 37](preprocessors/mecway-37.inp) | CPS4 | 0.0250 | 0.0125 |
+
+The gmsh deck has its mesh from [plate.geo](preprocessors/plate.geo); the other cards are AI-written.
+
 **Limits.** All implicit dynamic results with these elements change.
